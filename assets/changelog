@@ -1,0 +1,13 @@
+tickers (0.2.0) unstable; urgency=medium
+
+  * Port the ticker window and chart interactions to GPUI.
+  * Rename the package, executable and desktop ID from tickers-gtk to tickers.
+  * Replace the tickers-gtk package.
+
+ -- 1e100 <38598618+1e100@users.noreply.github.com>  Thu, 26 Nov 2026 12:00:00 -0800
+
+tickers-gtk (0.1.0) unstable; urgency=medium
+
+  * Initial release.
+
+ -- 1e100 <38598618+1e100@users.noreply.github.com>  Wed, 20 May 2026 00:00:00 -0700

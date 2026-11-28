@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tickers
+Comment=Track market tickers with intraday charts
+Exec=tickers
+TryExec=tickers
+Icon=com.belenko.tickers
+Terminal=false
+Categories=Finance;Office;
+StartupNotify=true
+StartupWMClass=com.belenko.tickers

@@ -1,0 +1,54 @@
+[package]
+name = "tickers"
+version = "0.2.0"
+edition = "2024"
+description = "GPUI desktop ticker viewer backed by Yahoo Finance chart data"
+license = "MIT"
+
+[dependencies]
+# GPUI 0.2.2 pulls xattr 0.2, which uses the Linux ENOATTR alias.
+libc = "=0.2.179"
+anyhow = "1"
+futures-channel = "0.3"
+gpui = "=0.2.2"
+image = { version = "0.25", default-features = false }
+unicode-segmentation = "1"
+cairo-rs = { version = "0.18", default-features = false }
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+plotters = { version = "0.3", default-features = false, features = ["area_series", "candlestick", "line_series"] }
+plotters-cairo = "0.5"
+reqwest = { version = "0.13", features = ["blocking", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+
+[package.metadata.deb]
+maintainer = "1e100 <38598618+1e100@users.noreply.github.com>"
+section = "utils"
+priority = "optional"
+# Supersedes the GTK build, which installed the same app as tickers-gtk.
+conflicts = "tickers-gtk"
+replaces = "tickers-gtk"
+depends = [
+    "ca-certificates",
+    "libfontconfig1",
+    "$auto",
+    "libvulkan1",
+    "libwayland-client0",
+    "libwayland-cursor0",
+    "mesa-vulkan-drivers | vulkan-icd",
+    "xdg-utils",
+]
+extended-description = "A desktop watchlist with intraday quotes, candlestick and line charts, volume and extended-hours prices."
+changelog = "assets/changelog"
+assets = [
+    ["licenses/GPUI-Apache-2.0.txt", "usr/share/doc/tickers/", "644"],
+    ["target/release/tickers", "usr/bin/tickers", "755"],
+    ["assets/com.belenko.tickers.desktop", "usr/share/applications/", "644"],
+    ["assets/tickers.svg", "usr/share/icons/hicolor/scalable/apps/com.belenko.tickers.svg", "644"],
+]
+
+[workspace]
+
+[dev-dependencies]
+tempfile = "3"
