@@ -27,4 +27,13 @@ if [[ -z "${deb_path}" ]]; then
   exit 1
 fi
 
-${SUDO} apt-get install --reinstall -y "./${deb_path}"
+# apt downloads local packages as the unprivileged _apt user, which usually
+# can't read files under the home directory. Stage the deb somewhere it can.
+staging_dir="$(mktemp -d)"
+trap 'rm -rf "${staging_dir}"' EXIT
+chmod 755 "${staging_dir}"
+staged_deb="${staging_dir}/$(basename "${deb_path}")"
+cp "${deb_path}" "${staged_deb}"
+chmod 644 "${staged_deb}"
+
+${SUDO} apt-get install --reinstall -y "${staged_deb}"
