@@ -1,8 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="24" fill="#202020"/>
-  <path d="M20 92h88" stroke="#5a5a5a" stroke-width="6" stroke-linecap="round"/>
-  <path d="M24 78 44 58l15 14 27-34 18 16" fill="none" stroke="#4ade80" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M28 34h72" stroke="#f0f0f0" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="44" cy="58" r="6" fill="#f0f0f0"/>
-  <circle cx="86" cy="38" r="6" fill="#f0f0f0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Tickers</title>
+  <desc>A green market sparkline on a matte charcoal tile.</desc>
+  <defs>
+    <linearGradient id="surface" x1="0" y1="8" x2="0" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#454b55"/>
+      <stop offset="1" stop-color="#282c34"/>
+    </linearGradient>
+    <linearGradient id="chart" x1="0" y1="44" x2="0" y2="92" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8ff0a4"/>
+      <stop offset="1" stop-color="#33d17a"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="44" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#33d17a" stop-opacity=".20"/>
+      <stop offset="1" stop-color="#33d17a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- A restrained bottom edge gives the tile depth without a glass bevel. -->
+  <rect x="8" y="12" width="112" height="108" rx="22" fill="#17191e"/>
+  <rect x="8" y="8" width="112" height="108" rx="22" fill="url(#surface)"/>
+  <path d="M30 9h68a21 21 0 0 1 21 21v1a21 21 0 0 0-21-21H30A21 21 0 0 0 9 31v-1A21 21 0 0 1 30 9Z" fill="#fff" opacity=".09"/>
+  <path d="m24 88 18-20 16 11 18-29 14 18 14-24v56H24Z" fill="url(#area)"/>
+  <path d="m24 90 18-20 16 11 18-29 14 18 14-24" fill="none" stroke="#131b19" stroke-opacity=".3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m24 88 18-20 16 11 18-29 14 18 14-24" fill="none" stroke="url(#chart)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="104" cy="44" r="6" fill="#8ff0a4"/>
 </svg>
