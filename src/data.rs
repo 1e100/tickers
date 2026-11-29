@@ -285,9 +285,28 @@ pub(crate) fn fetch_quotes(symbols: &[String]) -> Result<Vec<Quote>> {
         .timeout(Duration::from_secs(8))
         .user_agent(concat!("Mozilla/5.0 tickers/", env!("CARGO_PKG_VERSION")))
         .build()?;
+    // Each request is a separate round trip, so fetching them one after
+    // another makes startup time grow with the watchlist. Fetch in parallel.
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = symbols
+            .iter()
+            .map(|symbol| {
+                let client = &client;
+                scope.spawn(move || fetch_chart_quote(client, symbol))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err(anyhow!("quote fetch panicked")))
+            })
+            .collect()
+    });
     let mut quotes = Vec::with_capacity(symbols.len());
-    for symbol in symbols {
-        match fetch_chart_quote(&client, symbol) {
+    for (symbol, result) in symbols.iter().zip(results) {
+        match result {
             Ok(quote) => quotes.push(quote),
             Err(err) => quotes.push(Quote {
                 requested: symbol.clone(),
