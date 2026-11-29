@@ -1,6 +1,5 @@
 use super::data::*;
 use plotters::prelude::*;
-use plotters_cairo::CairoBackend;
 const MARGIN: u32 = 8;
 
 fn rgb_of(c: (u8, u8, u8)) -> RGBColor {
@@ -15,22 +14,19 @@ fn up() -> RGBColor {
 fn down() -> RGBColor {
     rgb_of(crate::theme::DOWN)
 }
-pub fn draw_plotters_chart(
-    ctx: &cairo::Context,
-    width: i32,
-    height: i32,
-    scale: f64,
+/// Draws the price and volume panels. Coordinates are logical pixels.
+pub fn draw_chart<DB: DrawingBackend>(
+    backend: DB,
     quote: &Quote,
     mode: ChartMode,
     hours_mode: ChartHoursMode,
 ) -> std::result::Result<(), String> {
-    let backend = CairoBackend::new(ctx, (width.max(1) as u32, height.max(1) as u32))
-        .map_err(|err| format!("{err:?}"))?;
+    let (width, height) = backend.get_size();
     let root = backend.into_drawing_area();
     root.fill(&chart_bg()).map_err(|err| format!("{err:?}"))?;
 
-    let metrics = ChartMetrics::new(scale);
-    let Some(geometry) = Geometry::new(width, height, scale) else {
+    let metrics = ChartMetrics::new();
+    let Some(geometry) = Geometry::new(width as i32, height as i32) else {
         return Ok(());
     };
     let (price_area, volume_area) = root.split_vertically(geometry.split);
@@ -51,10 +47,8 @@ struct ChartMetrics {
 }
 
 impl ChartMetrics {
-    /// The Cairo context is already scaled from logical to device pixels
-    /// (see `raster.rs`), so these sizes are logical and must not be
-    /// multiplied by the display scale again.
-    fn new(_scale: f64) -> Self {
+    /// Logical sizes; the backend handles the display scale.
+    fn new() -> Self {
         Self {
             price_font: 13,
             volume_font: 12,
@@ -138,38 +132,47 @@ fn draw_line_panel<DB: DrawingBackend>(
     Ok(())
 }
 
-fn split_line_segments_at_baseline(
-    points: &[(f64, f64)],
-    baseline: f64,
-) -> (Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>) {
-    let mut up_segments = Vec::new();
-    let mut down_segments = Vec::new();
+/// Runs of connected points, each drawn as one polyline.
+pub type Runs = Vec<Vec<(f64, f64)>>;
+
+/// Splits a line into the runs above and below `baseline`, cutting segments
+/// that cross it at the crossing point.
+pub fn split_line_segments_at_baseline(points: &[(f64, f64)], baseline: f64) -> (Runs, Runs) {
+    // Consecutive segments of one colour join into a single run, so joins
+    // are drawn properly instead of as overlapping segment ends.
+    fn push(runs: &mut Runs, from: (f64, f64), to: (f64, f64)) {
+        match runs.last_mut() {
+            Some(run) if run.last() == Some(&from) => run.push(to),
+            _ => runs.push(vec![from, to]),
+        }
+    }
+    let mut up = Vec::new();
+    let mut down = Vec::new();
 
     for window in points.windows(2) {
         let (x1, y1) = window[0];
         let (x2, y2) = window[1];
         if y1 >= baseline && y2 >= baseline {
-            up_segments.push(vec![(x1, y1), (x2, y2)]);
+            push(&mut up, (x1, y1), (x2, y2));
             continue;
         }
         if y1 <= baseline && y2 <= baseline {
-            down_segments.push(vec![(x1, y1), (x2, y2)]);
+            push(&mut down, (x1, y1), (x2, y2));
             continue;
         }
 
         let ratio = (baseline - y1) / (y2 - y1);
-        let cross_x = x1 + ratio * (x2 - x1);
-        let cross = (cross_x, baseline);
+        let cross = (x1 + ratio * (x2 - x1), baseline);
         if y1 >= baseline {
-            up_segments.push(vec![(x1, y1), cross]);
-            down_segments.push(vec![cross, (x2, y2)]);
+            push(&mut up, (x1, y1), cross);
+            push(&mut down, cross, (x2, y2));
         } else {
-            down_segments.push(vec![(x1, y1), cross]);
-            up_segments.push(vec![cross, (x2, y2)]);
+            push(&mut down, (x1, y1), cross);
+            push(&mut up, cross, (x2, y2));
         }
     }
 
-    (up_segments, down_segments)
+    (up, down)
 }
 
 fn draw_regular_hours_background<DB: DrawingBackend>(
@@ -330,8 +333,8 @@ pub struct Geometry {
     pub bottom: f64,
 }
 impl Geometry {
-    pub fn new(width: i32, height: i32, scale: f64) -> Option<Self> {
-        let metrics = ChartMetrics::new(scale);
+    pub fn new(width: i32, height: i32) -> Option<Self> {
+        let metrics = ChartMetrics::new();
         let margin = MARGIN as i32;
         let left = (margin + metrics.y_label_area as i32) as f64;
         let right = (width - margin - 1) as f64;
@@ -377,19 +380,25 @@ mod tests {
     use super::*;
     #[test]
     fn hit_test_matches_bar_center_after_resize() {
-        for scale in [1., 1.5, 2.] {
-            for (width, height) in [(580, 220), (800, 600), (1200, 900)] {
-                let g = Geometry::new(width, height, scale).unwrap();
-                assert_eq!(g.hover_index(-10., 9), Some(0));
-                assert_eq!(g.hover_index(width as f64 + 1., 9), Some(8));
-                for i in 0..9 {
-                    assert_eq!(g.hover_index(g.bar_x(i, 9), 9), Some(i));
-                }
-                assert!(g.price_bottom < g.split as f64 && (g.split as f64) < g.bottom);
-                assert_eq!(g.hover_index(g.left, 1), None);
+        for (width, height) in [(580, 220), (800, 600), (1200, 900)] {
+            let g = Geometry::new(width, height).unwrap();
+            assert_eq!(g.hover_index(-10., 9), Some(0));
+            assert_eq!(g.hover_index(width as f64 + 1., 9), Some(8));
+            for i in 0..9 {
+                assert_eq!(g.hover_index(g.bar_x(i, 9), 9), Some(i));
             }
+            assert!(g.price_bottom < g.split as f64 && (g.split as f64) < g.bottom);
+            assert_eq!(g.hover_index(g.left, 1), None);
         }
-        assert!(Geometry::new(300, 12, 1.).is_none());
-        assert!(Geometry::new(20, 300, 2.).is_none());
+        assert!(Geometry::new(300, 12).is_none());
+        assert!(Geometry::new(20, 300).is_none());
+    }
+
+    #[test]
+    fn line_runs_split_at_baseline_crossings() {
+        let points = [(0., 1.), (1., 2.), (2., 3.), (3., -1.), (4., -2.)];
+        let (up, down) = split_line_segments_at_baseline(&points, 0.);
+        assert_eq!(up, [vec![(0., 1.), (1., 2.), (2., 3.), (2.75, 0.)]]);
+        assert_eq!(down, [vec![(2.75, 0.), (3., -1.), (4., -2.)]]);
     }
 }

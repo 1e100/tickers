@@ -496,7 +496,7 @@ fn parse_duration(value: &str) -> Result<Duration, String> {
 }
 
 fn format_duration(duration: Duration) -> String {
-    if duration.as_millis() % 1000 == 0 {
+    if duration.as_millis().is_multiple_of(1000) {
         format!("{}s", duration.as_secs())
     } else {
         format!("{}ms", duration.as_millis())
@@ -643,10 +643,10 @@ pub(crate) fn time_label(points: &[PricePoint], x: f64) -> String {
 }
 
 pub(crate) fn chart_points(quote: &Quote, hours_mode: ChartHoursMode) -> &[PricePoint] {
-    if chart_uses_market_hours(hours_mode) {
-        if let Some((start, end)) = regular_session_index_bounds(quote) {
-            return &quote.intraday[start..=end];
-        }
+    if chart_uses_market_hours(hours_mode)
+        && let Some((start, end)) = regular_session_index_bounds(quote)
+    {
+        return &quote.intraday[start..=end];
     }
     &quote.intraday
 }
@@ -860,7 +860,55 @@ mod tests {
 
     #[test]
     fn fixed_quotes_render_in_both_modes_and_sessions() {
-        use super::super::{chart::draw_plotters_chart, raster::rasterize};
+        use super::super::chart::draw_chart;
+        use plotters_backend::{
+            BackendColor, BackendCoord, BackendStyle, BackendTextStyle, DrawingBackend,
+            DrawingErrorKind,
+        };
+        /// Records the colours of everything drawn.
+        struct Recorder<'a>(&'a mut Vec<BackendColor>);
+        type Outcome = std::result::Result<(), DrawingErrorKind<std::io::Error>>;
+        impl DrawingBackend for Recorder<'_> {
+            type ErrorType = std::io::Error;
+            fn get_size(&self) -> (u32, u32) {
+                (540, 280)
+            }
+            fn ensure_prepared(&mut self) -> Outcome {
+                Ok(())
+            }
+            fn present(&mut self) -> Outcome {
+                Ok(())
+            }
+            fn draw_pixel(&mut self, _: BackendCoord, color: BackendColor) -> Outcome {
+                self.0.push(color);
+                Ok(())
+            }
+            fn draw_rect<S: BackendStyle>(
+                &mut self,
+                _: BackendCoord,
+                _: BackendCoord,
+                style: &S,
+                _: bool,
+            ) -> Outcome {
+                self.0.push(style.color());
+                Ok(())
+            }
+            fn draw_text<T: BackendTextStyle>(
+                &mut self,
+                _: &str,
+                _: &T,
+                _: BackendCoord,
+            ) -> Outcome {
+                Ok(())
+            }
+            fn estimate_text_size<T: BackendTextStyle>(
+                &self,
+                text: &str,
+                _: &T,
+            ) -> std::result::Result<(u32, u32), DrawingErrorKind<std::io::Error>> {
+                Ok((text.len() as u32 * 7, 10))
+            }
+        }
         for flat in [false, true] {
             let mut q = quote_with_points(
                 (0..9)
@@ -877,20 +925,10 @@ mod tests {
             q.regular_end = Some(utc(7));
             for mode in [ChartMode::Line, ChartMode::Candles] {
                 for hours in [ChartHoursMode::MarketSession, ChartHoursMode::FullDay] {
-                    for scale in [1., 2.] {
-                        let image = rasterize(540, 280, scale, |ctx| {
-                            draw_plotters_chart(ctx, 540, 280, scale.into(), &q, mode, hours)
-                                .unwrap()
-                        })
-                        .unwrap();
-                        assert!(
-                            image
-                                .as_bytes(0)
-                                .unwrap()
-                                .chunks_exact(4)
-                                .any(|p| p[0] != p[2])
-                        );
-                    }
+                    let mut colors = vec![];
+                    draw_chart(Recorder(&mut colors), &q, mode, hours).unwrap();
+                    // Something coloured, not just the grey background and grid.
+                    assert!(colors.iter().any(|c| c.rgb.0 != c.rgb.2));
                 }
             }
         }

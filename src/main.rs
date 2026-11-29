@@ -3,7 +3,7 @@ mod chrome;
 mod config_writer;
 mod data;
 mod input;
-mod raster;
+mod plot;
 mod sparkline;
 mod theme;
 mod ui;
@@ -11,7 +11,6 @@ mod ui;
 use chrono::{DateTime, Local};
 use data::*;
 use gpui::*;
-use raster::Texture;
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
 actions!(
@@ -56,11 +55,6 @@ struct Viewer {
     table_horizontal: ScrollHandle,
     menu: Option<(Point<Pixels>, String)>,
     hover: Option<Point<Pixels>>,
-    chart: Texture,
-    sparks: Vec<Texture>,
-    icon: Texture,
-    dirty_chart: bool,
-    dirty_cards: bool,
     _timer: Task<()>,
 }
 impl Viewer {
@@ -106,23 +100,18 @@ impl Viewer {
             table_horizontal: ScrollHandle::new(),
             menu: None,
             hover: None,
-            chart: Texture::default(),
-            sparks: vec![],
-            icon: Texture::default(),
-            dirty_chart: true,
-            dirty_cards: true,
             _timer: timer,
         };
         view.refresh(cx);
         view
     }
-    fn invalidate_chart(&mut self) {
+    /// The hover position refers to bars of the data or mode being replaced.
+    fn clear_hover(&mut self) {
         self.hover = None;
-        self.dirty_chart = true;
     }
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         self.selected = index.min(self.quotes.len().saturating_sub(1));
-        self.invalidate_chart();
+        self.clear_hover();
         cx.notify();
     }
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -148,8 +137,7 @@ impl Viewer {
                                 .and_then(|s| quotes.iter().position(|q| q.requested == s))
                                 .unwrap_or_else(|| v.selected.min(quotes.len().saturating_sub(1)));
                             v.quotes = quotes.into_iter().map(Rc::new).collect();
-                            v.invalidate_chart();
-                            v.dirty_cards = true;
+                            v.clear_hover();
                             v.updated = Some(Local::now());
                         }
                         Err(err) => v.fetch_error = Some(err.to_string()),
@@ -222,7 +210,6 @@ impl Viewer {
             self.cfg.symbols.retain(|s| *s != symbol);
             self.quotes.retain(|q| q.requested != symbol);
             self.select(self.selected, cx);
-            self.dirty_cards = true;
             self.menu = None;
             self.revision += 1;
             self.notice = format!("Removed {symbol}");

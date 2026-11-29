@@ -94,14 +94,10 @@ fn text_color(style: Option<&str>) -> Rgba {
     }
 }
 
-fn moon(icon: Texture, size: Pixels) -> impl IntoElement {
+fn moon(size: Pixels) -> impl IntoElement {
     canvas(
         |_, _, _| (),
-        move |b, _, w, _| {
-            icon.paint_fixed(b, 16, w, |ctx, x, y, _| {
-                sparkline::draw_extended_hours_icon(ctx, x, y)
-            })
-        },
+        |b, _, w, _| sparkline::paint_extended_hours_icon(b, w),
     )
     .size(size)
     .flex_shrink_0()
@@ -149,8 +145,11 @@ impl Viewer {
     }
     fn card(&self, index: usize, cx: &Context<Self>) -> impl IntoElement {
         let q = self.quotes[index].clone();
-        let spark = self.sparks[index].clone();
-        let source = q.clone();
+        let spark: Vec<f64> = chart_points(&q, ChartHoursMode::MarketSession)
+            .iter()
+            .map(|p| p.close)
+            .collect();
+        let spark_baseline = line_baseline(&q);
         let selected = index == self.selected;
         let accent = self.accent(cx);
         let tooltip = format!(
@@ -189,7 +188,7 @@ impl Viewer {
                     .gap(px(5.))
                     .text_size(TEXT_SM)
                     .text_color(direction_text(pct))
-                    .child(moon(self.icon.clone(), px(13.)))
+                    .child(moon(px(13.)))
                     .child(format_percent(pct)),
             );
         }
@@ -239,15 +238,7 @@ impl Viewer {
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |b, _, w, _| {
-                        spark.paint(b, w, |ctx, x, y, _| {
-                            let points = chart_points(&source, ChartHoursMode::MarketSession)
-                                .iter()
-                                .map(|p| p.close)
-                                .collect::<Vec<_>>();
-                            sparkline::draw_sparkline(ctx, x, y, &points, line_baseline(&source))
-                        })
-                    },
+                    move |b, _, w, _| sparkline::paint_sparkline(b, w, &spark, spark_baseline),
                 )
                 .flex_1()
                 .min_w_0()
@@ -416,7 +407,7 @@ impl Viewer {
                 move |v, _, _, cx| {
                     if v.mode != m {
                         v.mode = m;
-                        v.invalidate_chart();
+                        v.clear_hover();
                         cx.notify();
                     }
                 },
@@ -431,7 +422,7 @@ impl Viewer {
                 move |v, _, _, cx| {
                     if v.hours != h {
                         v.hours = h;
-                        v.invalidate_chart();
+                        v.clear_hover();
                         cx.notify();
                     }
                 },
@@ -480,14 +471,15 @@ impl Viewer {
             .px(px(14.))
             .py(px(4.))
             .rounded(RADIUS_LG)
-            .bg(rgb(SURFACE));
+            .bg(rgb(SURFACE))
+            .text_size(px(17.));
         for (i, (label, value, style)) in rows.into_iter().enumerate() {
             list = list.child(
                 row()
                     .flex_shrink_0()
                     .justify_between()
                     .gap(px(12.))
-                    .h(px(30.))
+                    .h(px(33.))
                     .when(i != last, |d| d.border_b_1().border_color(veil(0.06)))
                     .child(div().flex_shrink_0().text_color(rgb(DIM)).child(label))
                     .child(div().truncate().text_color(text_color(style)).child(value)),
@@ -531,7 +523,6 @@ impl Viewer {
             );
         }
         let q = q.unwrap();
-        let texture = self.chart.clone();
         let hover = self.hover;
         panel
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
@@ -550,10 +541,10 @@ impl Viewer {
                 canvas(
                     |_, _, _| (),
                     move |bounds, _, window, cx| {
-                        texture.paint(bounds, window, |ctx, w, h, scale| {
-                            if let Err(err) =
-                                chart::draw_plotters_chart(ctx, w, h, scale, &q, mode, hours)
-                            {
+                        let mask = ContentMask { bounds };
+                        window.with_content_mask(Some(mask), |window| {
+                            let backend = plot::GpuiBackend::new(bounds, window, cx);
+                            if let Err(err) = chart::draw_chart(backend, &q, mode, hours) {
                                 eprintln!("Chart: {err}");
                             }
                         });
@@ -576,11 +567,7 @@ fn paint_hover(
 ) {
     let width = f32::from(bounds.size.width);
     let height = f32::from(bounds.size.height);
-    let Some(g) = chart::Geometry::new(
-        width.round() as i32,
-        height.round() as i32,
-        w.scale_factor().into(),
-    ) else {
+    let Some(g) = chart::Geometry::new(width.round() as i32, height.round() as i32) else {
         return;
     };
     let p = pointer - bounds.origin;
@@ -674,18 +661,6 @@ fn paint_hover(
 }
 impl Render for Viewer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        raster::release_retired(w);
-        if self.dirty_chart {
-            self.chart.clear(w);
-            self.dirty_chart = false;
-        }
-        if self.dirty_cards {
-            for t in self.sparks.drain(..) {
-                t.clear(w)
-            }
-            self.sparks.resize_with(self.quotes.len(), Texture::default);
-            self.dirty_cards = false;
-        }
         let accent = self.accent(cx);
         let can_remove = !self.loading && !self.cfg.symbols.is_empty();
         let toolbar = row()
@@ -876,7 +851,7 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &ToggleChart, _, cx| {
                 v.mode = v.mode.next();
                 v.notice = format!("Chart: {}", v.mode.label());
-                v.invalidate_chart();
+                v.clear_hover();
                 cx.notify();
             }))
             .on_action(cx.listener(|v, _: &ToggleHours, _, cx| {
@@ -885,7 +860,7 @@ impl Render for Viewer {
                     ChartHoursMode::FullDay => ChartHoursMode::MarketSession,
                 };
                 v.notice = format!("Chart hours: {}", v.hours.label().to_lowercase());
-                v.invalidate_chart();
+                v.clear_hover();
                 cx.notify();
             }))
             .on_action(cx.listener(|_, _: &Close, w, _| w.remove_window()))
