@@ -428,7 +428,26 @@ impl Viewer {
                 },
             )));
         }
-        controls = controls.child(modes).child(sessions);
+        let mut ranges = segmented();
+        for range in ChartRange::ALL {
+            ranges = ranges.child(
+                segment(range.label(), range.label(), self.range == range).on_click(cx.listener(
+                    move |v, _, _, cx| {
+                        if v.range != range {
+                            v.range = range;
+                            v.clear_hover();
+                            v.refresh_history(cx);
+                            cx.notify();
+                        }
+                    },
+                )),
+            );
+        }
+
+        controls = controls
+            .child(ranges)
+            .child(modes)
+            .when(self.range == ChartRange::Day, |d| d.child(sessions));
 
         let mut identity = row().gap(px(10.)).min_w_0();
         if let Some(q) = self.quotes.get(self.selected) {
@@ -488,15 +507,26 @@ impl Viewer {
         Some(list)
     }
     fn chart_panel(&self, cx: &Context<Self>) -> impl IntoElement {
-        let q = self.quotes.get(self.selected).cloned();
+        let q = if self.range == ChartRange::Day {
+            self.quotes.get(self.selected).cloned()
+        } else {
+            self.history.clone()
+        };
         let mode = self.mode;
         let hours = self.hours;
-        let msg = match q.as_deref() {
-            None if self.loading => Some("Loading…"),
-            None => Some("No symbol selected"),
-            Some(q) => q.error.as_deref().or_else(|| {
-                (chart_points(q, hours).len() < 2).then_some("Intraday chart unavailable")
-            }),
+        let msg = if self.history_loading && q.is_none() && self.range != ChartRange::Day {
+            Some("Loading…")
+        } else if self.range != ChartRange::Day && self.history_error.is_some() {
+            self.history_error.as_deref()
+        } else {
+            match q.as_deref() {
+                None if self.loading => Some("Loading…"),
+                None => Some("No symbol selected"),
+                Some(q) => q
+                    .error
+                    .as_deref()
+                    .or_else(|| (chart_points(q, hours).len() < 2).then_some("Chart unavailable")),
+            }
         };
         let panel = div()
             .id("chart")

@@ -98,7 +98,7 @@ fn draw_line_panel<DB: DrawingBackend>(
         )
         .x_labels(4)
         .y_labels(5)
-        .x_label_formatter(&|x| time_label(points, *x))
+        .x_label_formatter(&|x| time_label(points, *x, quote.range))
         .y_label_formatter(&|y| money(*y))
         .draw()
         .map_err(|err| format!("{err:?}"))?;
@@ -203,6 +203,9 @@ fn draw_regular_hours_background<DB: DrawingBackend>(
 }
 
 fn regular_session_x_bounds(quote: &Quote, points: &[PricePoint]) -> Option<(f64, f64)> {
+    if quote.range != ChartRange::Day {
+        return None;
+    }
     let regular_start = quote.regular_start?;
     let regular_end = quote.regular_end?;
     if points.len() < 2 {
@@ -228,7 +231,10 @@ fn draw_candle_panel<DB: DrawingBackend>(
     hours_mode: ChartHoursMode,
 ) -> std::result::Result<(), String> {
     let points = chart_points(quote, hours_mode);
-    let (min_y, max_y) = padded_price_range(points, (quote.open > 0.0).then_some(quote.open));
+    let (min_y, max_y) = padded_price_range(
+        points,
+        (quote.range == ChartRange::Day && quote.open > 0.0).then_some(quote.open),
+    );
     let xmax = points.len().saturating_sub(1) as f64;
     let candle_width = if points.len() > 180 { 3 } else { 6 };
     let mut chart = ChartBuilder::on(area)
@@ -253,7 +259,7 @@ fn draw_candle_panel<DB: DrawingBackend>(
         )
         .x_labels(4)
         .y_labels(5)
-        .x_label_formatter(&|x| time_label(points, *x))
+        .x_label_formatter(&|x| time_label(points, *x, quote.range))
         .y_label_formatter(&|y| money(*y))
         .draw()
         .map_err(|err| format!("{err:?}"))?;
@@ -368,7 +374,14 @@ impl Geometry {
     }
 }
 pub fn chart_tooltip_text(quote: &Quote, point: &PricePoint, panel: &str) -> String {
-    let local_time = point.time.with_timezone(&chrono::Local).format("%H:%M");
+    let local_time = point
+        .time
+        .with_timezone(&chrono::Local)
+        .format(match quote.range {
+            ChartRange::Day => "%H:%M",
+            ChartRange::FiveDays => "%b %d %H:%M",
+            _ => "%b %d, %Y",
+        });
 
     format!(
         "{}  {local_time}  {panel}\nO {}  H {}  L {}  C {}\nVolume {}",

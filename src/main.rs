@@ -46,6 +46,11 @@ struct Viewer {
     fetch_error: Option<String>,
     mode: ChartMode,
     hours: ChartHoursMode,
+    range: ChartRange,
+    history: Option<Rc<Quote>>,
+    history_revision: u64,
+    history_loading: bool,
+    history_error: Option<String>,
     detail: bool,
     divider: f32,
     columns: [f32; 5],
@@ -91,6 +96,11 @@ impl Viewer {
             updated: None,
             mode: ChartMode::Candles,
             hours: ChartHoursMode::MarketSession,
+            range: ChartRange::Day,
+            history: None,
+            history_revision: 0,
+            history_loading: false,
+            history_error: None,
             detail: false,
             divider: 580.,
             columns: [108., 128., 104., 218., 112.],
@@ -112,7 +122,52 @@ impl Viewer {
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         self.selected = index.min(self.quotes.len().saturating_sub(1));
         self.clear_hover();
+        self.refresh_history(cx);
         cx.notify();
+    }
+    fn refresh_history(&mut self, cx: &mut Context<Self>) {
+        self.history_revision += 1;
+        if !self.history.as_ref().is_some_and(|history| {
+            history.range == self.range
+                && self
+                    .quotes
+                    .get(self.selected)
+                    .is_some_and(|q| q.requested == history.requested)
+        }) {
+            self.history = None;
+        }
+        self.history_error = None;
+        self.history_loading = false;
+        if self.range == ChartRange::Day {
+            return;
+        }
+        let Some(quote) = self.quotes.get(self.selected).map(|q| q.as_ref().clone()) else {
+            return;
+        };
+        if quote.error.is_some() {
+            self.history_error = quote.error;
+            return;
+        }
+        self.history_loading = true;
+        let range = self.range;
+        let revision = self.history_revision;
+        let work = cx.background_spawn(async move { fetch_history(&quote, range) });
+        cx.spawn(async move |view, cx| {
+            let result = work.await;
+            let _ = view.update(cx, |v, cx| {
+                if revision != v.history_revision {
+                    return;
+                }
+                v.history_loading = false;
+                match result {
+                    Ok(quote) => v.history = Some(Rc::new(quote)),
+                    Err(err) => v.history_error = Some(err.to_string()),
+                }
+                v.clear_hover();
+                cx.notify();
+            });
+        })
+        .detach();
     }
     fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.loading || self.cfg.symbols.is_empty() {
@@ -139,6 +194,7 @@ impl Viewer {
                             v.quotes = quotes.into_iter().map(Rc::new).collect();
                             v.clear_hover();
                             v.updated = Some(Local::now());
+                            v.refresh_history(cx);
                         }
                         Err(err) => v.fetch_error = Some(err.to_string()),
                     }
@@ -233,6 +289,16 @@ fn main() {
     Application::new().run(|cx: &mut App| {
         cx.set_global(chrome::SystemLook::load());
         input::bind_keys(cx);
+        // Native macOS menus display the first registered binding for an action.
+        #[cfg(target_os = "macos")]
+        cx.bind_keys([
+            KeyBinding::new("cmd-r", Refresh, None),
+            KeyBinding::new("cmd-g", ToggleChart, None),
+            KeyBinding::new("cmd-shift-h", ToggleHours, None),
+            KeyBinding::new("cmd-q", Close, None),
+            KeyBinding::new("cmd-w", Close, None),
+            KeyBinding::new("backspace", Remove, Some("Selector")),
+        ]);
         cx.bind_keys([
             KeyBinding::new("f5", Refresh, None),
             KeyBinding::new("ctrl-r", Refresh, None),
@@ -250,14 +316,6 @@ fn main() {
         ]);
         #[cfg(target_os = "macos")]
         {
-            cx.bind_keys([
-                KeyBinding::new("cmd-r", Refresh, None),
-                KeyBinding::new("cmd-g", ToggleChart, None),
-                KeyBinding::new("cmd-shift-h", ToggleHours, None),
-                KeyBinding::new("cmd-q", Close, None),
-                KeyBinding::new("cmd-w", Close, None),
-                KeyBinding::new("backspace", Remove, Some("Selector")),
-            ]);
             cx.set_menus(vec![
                 Menu {
                     name: "Tickers".into(),

@@ -10,7 +10,46 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 pub(crate) const DEFAULT_REFRESH: Duration = Duration::from_secs(15);
 const YAHOO_CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
-const INTRADAY_RANGE: &str = "1d";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChartRange {
+    Day,
+    FiveDays,
+    Month,
+    SixMonths,
+    YearToDate,
+    Year,
+}
+
+impl ChartRange {
+    pub const ALL: [Self; 6] = [
+        Self::Day,
+        Self::FiveDays,
+        Self::Month,
+        Self::SixMonths,
+        Self::YearToDate,
+        Self::Year,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Day => "1D",
+            Self::FiveDays => "5D",
+            Self::Month => "1M",
+            Self::SixMonths => "6M",
+            Self::YearToDate => "YTD",
+            Self::Year => "1Y",
+        }
+    }
+    fn query(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Day => ("1d", INTRADAY_INTERVAL),
+            Self::FiveDays => ("5d", "5m"),
+            Self::Month => ("1mo", "1d"),
+            Self::SixMonths => ("6mo", "1d"),
+            Self::YearToDate => ("ytd", "1d"),
+            Self::Year => ("1y", "1d"),
+        }
+    }
+}
 pub(crate) const INTRADAY_INTERVAL: &str = "1m";
 #[derive(Debug, Clone)]
 pub(crate) struct AppConfig {
@@ -51,6 +90,7 @@ pub(crate) struct Quote {
     pub regular_end: Option<DateTime<Utc>>,
     pub currency: String,
     pub intraday: Vec<PricePoint>,
+    pub range: ChartRange,
     pub error: Option<String>,
 }
 
@@ -273,6 +313,7 @@ pub(crate) fn fetch_quotes(symbols: &[String]) -> Result<Vec<Quote>> {
                 regular_end: None,
                 currency: String::new(),
                 intraday: Vec::new(),
+                range: ChartRange::Day,
                 error: Some(err.to_string()),
             }),
         }
@@ -281,14 +322,50 @@ pub(crate) fn fetch_quotes(symbols: &[String]) -> Result<Vec<Quote>> {
 }
 
 fn fetch_chart_quote(client: &reqwest::blocking::Client, symbol: &str) -> Result<Quote> {
+    Ok(chart_to_quote(
+        symbol,
+        fetch_chart(client, symbol, ChartRange::Day)?,
+    ))
+}
+
+pub(crate) fn fetch_history(quote: &Quote, range: ChartRange) -> Result<Quote> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .user_agent(concat!("Mozilla/5.0 tickers/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    let result = fetch_chart(&client, &quote.requested, range)?;
+    let bars = result
+        .indicators
+        .quote
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let mut history = quote.clone();
+    history.intraday = intraday_points(&result.timestamp, &bars);
+    history.range = range;
+    Ok(history)
+}
+
+fn fetch_chart(
+    client: &reqwest::blocking::Client,
+    symbol: &str,
+    range: ChartRange,
+) -> Result<ChartResult> {
     let mut url = Url::parse(YAHOO_CHART_URL)?;
     url.path_segments_mut()
         .map_err(|_| anyhow!("invalid yahoo chart base url"))?
         .push(symbol);
     url.query_pairs_mut()
-        .append_pair("range", INTRADAY_RANGE)
-        .append_pair("interval", INTRADAY_INTERVAL)
-        .append_pair("includePrePost", "true")
+        .append_pair("range", range.query().0)
+        .append_pair("interval", range.query().1)
+        .append_pair(
+            "includePrePost",
+            if range == ChartRange::Day {
+                "true"
+            } else {
+                "false"
+            },
+        )
         .append_pair("events", "history");
 
     let response = client.get(url).send()?;
@@ -315,7 +392,7 @@ fn fetch_chart_quote(client: &reqwest::blocking::Client, symbol: &str) -> Result
         .into_iter()
         .next()
         .ok_or_else(|| anyhow!("not found"))?;
-    Ok(chart_to_quote(symbol, result))
+    Ok(result)
 }
 
 fn chart_to_quote(requested: &str, result: ChartResult) -> Quote {
@@ -409,6 +486,7 @@ fn chart_to_quote(requested: &str, result: ChartResult) -> Quote {
         regular_end,
         currency: result.meta.currency,
         intraday,
+        range: ChartRange::Day,
         error: None,
     }
 }
@@ -615,6 +693,9 @@ fn price_range(points: &[PricePoint]) -> (f64, f64) {
 }
 
 pub(crate) fn line_baseline(quote: &Quote) -> Option<f64> {
+    if quote.range != ChartRange::Day {
+        return quote.intraday.first().map(|p| p.close);
+    }
     [quote.previous_close, quote.open]
         .into_iter()
         .find(|price| price.is_finite() && *price > 0.0)
@@ -634,7 +715,7 @@ pub(crate) fn padded_price_range(points: &[PricePoint], baseline: Option<f64>) -
     }
 }
 
-pub(crate) fn time_label(points: &[PricePoint], x: f64) -> String {
+pub(crate) fn time_label(points: &[PricePoint], x: f64, range: ChartRange) -> String {
     if points.is_empty() {
         return String::new();
     }
@@ -642,12 +723,17 @@ pub(crate) fn time_label(points: &[PricePoint], x: f64) -> String {
     points[idx]
         .time
         .with_timezone(&Local)
-        .format("%H:%M")
+        .format(if range == ChartRange::Day {
+            "%H:%M"
+        } else {
+            "%b %d"
+        })
         .to_string()
 }
 
 pub(crate) fn chart_points(quote: &Quote, hours_mode: ChartHoursMode) -> &[PricePoint] {
-    if chart_uses_market_hours(hours_mode)
+    if quote.range == ChartRange::Day
+        && chart_uses_market_hours(hours_mode)
         && let Some((start, end)) = regular_session_index_bounds(quote)
     {
         return &quote.intraday[start..=end];
@@ -788,6 +874,34 @@ fn truncate_plain(value: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn historical_ranges_keep_all_sessions_and_use_starting_price() {
+        for range in ChartRange::ALL
+            .into_iter()
+            .filter(|r| *r != ChartRange::Day)
+        {
+            let mut q = quote_with_points(vec![
+                point(1, 90., 100),
+                point(1441, 95., 200),
+                point(2881, 100., 300),
+            ]);
+            q.range = range;
+            q.regular_start = Some(utc(2880));
+            q.regular_end = Some(utc(3000));
+            assert_eq!(chart_points(&q, ChartHoursMode::MarketSession).len(), 3);
+            assert_eq!(line_baseline(&q), Some(90.));
+            assert_eq!(
+                time_label(&q.intraday, 0., range),
+                q.intraday[0]
+                    .time
+                    .with_timezone(&Local)
+                    .format("%b %d")
+                    .to_string()
+            );
+            assert!(crate::chart::chart_tooltip_text(&q, &q.intraday[0], "Price").contains("Nov"));
+        }
+    }
 
     #[test]
     fn market_session_fallback_skips_premarket_prefix() {
@@ -978,6 +1092,7 @@ mod tests {
             regular_end: None,
             currency: "USD".to_string(),
             intraday,
+            range: ChartRange::Day,
             error: None,
         }
     }

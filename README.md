@@ -1,6 +1,6 @@
 # Tickers
 
-A single-window GPUI watchlist for Linux and macOS with Yahoo Finance intraday prices, candlestick and line charts, volume, and extended-hours data.
+A single-window GPUI watchlist for Linux and macOS with Yahoo Finance prices, candlestick and line charts, volume, and extended-hours data.
 
 ## Build and run
 
@@ -20,7 +20,7 @@ cargo run --locked --release
 
 macOS uses the native title bar and system font; Linux keeps its existing GNOME appearance settings and Wayland decorations. The content uses a dark palette on both platforms.
 
-Enter comma-separated symbols and press Enter. Basic shows cards and sparklines. Detail shows the same selection in a resizable table. Drag the vertical separator to adjust the selector width. Hover a chart for the local time, OHLC and volume. Right-click an eligible quote for the Fidelity trade link.
+Enter comma-separated symbols and press Enter. Basic shows cards and sparklines. Detail shows the same selection in a resizable table. Drag the vertical separator to adjust the selector width. Choose 1D, 5D, 1M, 6M, YTD, or 1Y above the chart. The 1D view uses one-minute bars with Session / Full day options; 5D uses five-minute bars during regular hours, and longer ranges use daily bars. Watchlist prices and sparklines remain daily. Hover a chart for the date/time, OHLC and volume. Right-click an eligible quote for the Fidelity trade link.
 
 | Linux shortcut | macOS shortcut | Action |
 |---|---|---|
