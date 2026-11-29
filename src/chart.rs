@@ -50,8 +50,8 @@ impl ChartMetrics {
     /// Logical sizes; the backend handles the display scale.
     fn new() -> Self {
         Self {
-            price_font: 13,
-            volume_font: 12,
+            price_font: 14,
+            volume_font: 13,
             x_label_area: 28,
             y_label_area: 72,
         }
@@ -85,9 +85,12 @@ fn draw_line_panel<DB: DrawingBackend>(
     draw_regular_hours_background(&mut chart, quote, points, min_y, max_y)?;
     chart
         .configure_mesh()
+        // Only horizontal lines: a vertical one at the first time label would
+        // run along the plot's rounded left edge.
+        .disable_x_mesh()
         .bold_line_style(RGBColor(0x2e, 0x2e, 0x2e))
         .light_line_style(TRANSPARENT)
-        .axis_style(RGBColor(0x3a, 0x3a, 0x3a))
+        .axis_style(TRANSPARENT)
         .label_style(
             ("sans-serif", metrics.price_font)
                 .into_font()
@@ -237,9 +240,12 @@ fn draw_candle_panel<DB: DrawingBackend>(
     draw_regular_hours_background(&mut chart, quote, points, min_y, max_y)?;
     chart
         .configure_mesh()
+        // Only horizontal lines: a vertical one at the first time label would
+        // run along the plot's rounded left edge.
+        .disable_x_mesh()
         .bold_line_style(RGBColor(0x2e, 0x2e, 0x2e))
         .light_line_style(TRANSPARENT)
-        .axis_style(RGBColor(0x3a, 0x3a, 0x3a))
+        .axis_style(TRANSPARENT)
         .label_style(
             ("sans-serif", metrics.price_font)
                 .into_font()
@@ -294,7 +300,7 @@ fn draw_volume_panel<DB: DrawingBackend>(
         .disable_x_mesh()
         .bold_line_style(RGBColor(0x2e, 0x2e, 0x2e))
         .light_line_style(TRANSPARENT)
-        .axis_style(RGBColor(0x3a, 0x3a, 0x3a))
+        .axis_style(TRANSPARENT)
         .label_style(
             ("sans-serif", metrics.volume_font)
                 .into_font()

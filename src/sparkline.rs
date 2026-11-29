@@ -1,4 +1,4 @@
-use crate::plot::{fill_circle, fill_polygon, stroke_polyline};
+use crate::plot::{fill_circle, fill_disc_minus_disc, fill_polygon, stroke_polyline};
 use crate::theme::{DOWN, UP, tuple};
 use gpui::*;
 
@@ -86,48 +86,14 @@ pub fn paint_sparkline(
 /// Crescent moon glyph marking extended-hours prices: a disc with an
 /// offset disc cut out of it.
 pub fn paint_extended_hours_icon(bounds: Bounds<Pixels>, window: &mut Window) {
-    let r = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
-    let (outer_center, outer) = ((r, r), r * 0.9);
-    let (cut_center, cut) = ((r * 1.45, r * 0.6), r * 0.75);
-    let Some((p1, p2)) = circle_intersections(outer_center, outer, cut_center, cut) else {
-        return;
-    };
-    let at = |(x, y): (f32, f32)| bounds.origin + point(px(x), px(y));
-    // Around the outer disc the long way, away from the cut, then back along
-    // the part of the cut's edge that lies inside the disc.
-    let mut path = PathBuilder::fill();
-    path.move_to(at(p1));
-    path.arc_to(point(px(outer), px(outer)), px(0.), true, true, at(p2));
-    path.arc_to(point(px(cut), px(cut)), px(0.), false, false, at(p1));
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, rgba(0xd1d9ffd9));
-    }
-}
-
-/// Intersections of two circles. The first is on the positive-angle side of
-/// the line from `a` towards `b`, which is clockwise on screen.
-fn circle_intersections(
-    a: (f32, f32),
-    ra: f32,
-    b: (f32, f32),
-    rb: f32,
-) -> Option<((f32, f32), (f32, f32))> {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let d = (dx * dx + dy * dy).sqrt();
-    if d == 0. || d > ra + rb || d < (ra - rb).abs() {
-        return None;
-    }
-    let along = (d * d + ra * ra - rb * rb) / (2. * d);
-    let across = (ra * ra - along * along).sqrt();
-    let (ux, uy) = (dx / d, dy / d);
-    let mid = (a.0 + ux * along, a.1 + uy * along);
-    // Screen y points down, so (-uy, ux) is the clockwise normal.
-    let (nx, ny) = (-uy, ux);
-    Some((
-        (mid.0 + nx * across, mid.1 + ny * across),
-        (mid.0 - nx * across, mid.1 - ny * across),
-    ))
+    let r = bounds.size.width.min(bounds.size.height) / 2.;
+    let at = |x: f32, y: f32| bounds.origin + point(r * x, r * y);
+    fill_disc_minus_disc(
+        window,
+        (at(1., 1.), r * 0.9),
+        (at(1.45, 0.6), r * 0.75),
+        rgba(0xd1d9ffd9).into(),
+    );
 }
 
 pub fn format_price(value: f64) -> String {

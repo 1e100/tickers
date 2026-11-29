@@ -222,6 +222,14 @@ impl Viewer {
     }
 }
 fn main() {
+    // GPUI reallocates a window-sized multisampled texture for path drawing
+    // on every resize step, which roughly doubles the cost of each step on a
+    // large window with integrated graphics. Nothing here draws paths (see
+    // `plot.rs`), so multisampling buys nothing.
+    if std::env::var_os("ZED_PATH_SAMPLE_COUNT").is_none() {
+        // SAFETY: no other threads exist yet.
+        unsafe { std::env::set_var("ZED_PATH_SAMPLE_COUNT", "1") };
+    }
     Application::new().run(|cx: &mut App| {
         cx.set_global(chrome::SystemLook::load());
         input::bind_keys(cx);

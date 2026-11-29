@@ -330,14 +330,9 @@ fn paint_glyph(control: Control, maximized: bool, b: Bounds<Pixels>, w: &mut Win
         }
         Control::Maximize => outline(w, -4., -4., 8.),
         Control::Close => {
-            let mut path = PathBuilder::stroke(px(1.5));
-            path.move_to(at(-4., -4.));
-            path.line_to(at(4., 4.));
-            path.move_to(at(4., -4.));
-            path.line_to(at(-4., 4.));
-            if let Ok(path) = path.build() {
-                w.paint_path(path, color);
-            }
+            let color = color.into();
+            crate::plot::stroke_polyline(w, &[at(-4., -4.), at(4., 4.)], px(1.5), color);
+            crate::plot::stroke_polyline(w, &[at(4., -4.), at(-4., 4.)], px(1.5), color);
         }
     }
 }
