@@ -5682,11 +5682,14 @@ dependencies = [
  "libc",
  "plotters",
  "plotters-backend",
+ "raw-window-handle",
  "reqwest",
  "serde",
  "serde_yaml",
  "tempfile",
  "unicode-segmentation",
+ "wayland-client",
+ "wayland-protocols 0.31.2",
 ]
 
 [[package]]

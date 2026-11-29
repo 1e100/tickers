@@ -5,6 +5,7 @@ mod data;
 mod input;
 mod plot;
 mod sparkline;
+mod startup;
 mod theme;
 mod ui;
 
@@ -360,7 +361,10 @@ fn main() {
                 }),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| Viewer::new(window, cx)),
+            |window, cx| {
+                window.on_next_frame(|window, _| startup::finish(window));
+                cx.new(|cx| Viewer::new(window, cx))
+            },
         )
         .expect("open Tickers window");
         cx.activate(true);
