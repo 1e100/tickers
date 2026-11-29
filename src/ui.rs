@@ -766,16 +766,17 @@ impl Render for Viewer {
                 .overflow_y_scroll()
                 .track_scroll(&self.basic_scroll);
             for i in (0..self.quotes.len()).step_by(2) {
+                // Equal grid tracks include card padding and borders. A bare
+                // flex spacer gives the last card more width than its peers.
                 let mut pair = div()
-                    .flex()
+                    .grid()
+                    .grid_cols(2)
                     .flex_shrink_0()
                     .gap(px(8.))
                     .child(self.card(i, cx));
-                pair = if i + 1 < self.quotes.len() {
-                    pair.child(self.card(i + 1, cx))
-                } else {
-                    pair.child(div().flex_1().min_w_0())
-                };
+                if i + 1 < self.quotes.len() {
+                    pair = pair.child(self.card(i + 1, cx));
+                }
                 cards = cards.child(pair);
             }
             left = left.child(cards);

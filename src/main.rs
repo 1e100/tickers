@@ -248,6 +248,40 @@ fn main() {
             KeyBinding::new("up", Previous, Some("Selector")),
             KeyBinding::new("down", Next, Some("Selector")),
         ]);
+        #[cfg(target_os = "macos")]
+        {
+            cx.bind_keys([
+                KeyBinding::new("cmd-r", Refresh, None),
+                KeyBinding::new("cmd-g", ToggleChart, None),
+                KeyBinding::new("cmd-shift-h", ToggleHours, None),
+                KeyBinding::new("cmd-q", Close, None),
+                KeyBinding::new("cmd-w", Close, None),
+                KeyBinding::new("backspace", Remove, Some("Selector")),
+            ]);
+            cx.set_menus(vec![
+                Menu {
+                    name: "Tickers".into(),
+                    items: vec![MenuItem::action("Quit Tickers", Close)],
+                },
+                Menu {
+                    name: "Edit".into(),
+                    items: vec![
+                        MenuItem::action("Cut", input::Cut),
+                        MenuItem::action("Copy", input::Copy),
+                        MenuItem::action("Paste", input::Paste),
+                        MenuItem::action("Select All", input::SelectAll),
+                    ],
+                },
+                Menu {
+                    name: "View".into(),
+                    items: vec![
+                        MenuItem::action("Refresh", Refresh),
+                        MenuItem::action("Toggle Chart Style", ToggleChart),
+                        MenuItem::action("Toggle Extended Hours", ToggleHours),
+                    ],
+                },
+            ]);
+        }
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit()

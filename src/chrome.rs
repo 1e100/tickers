@@ -8,6 +8,7 @@
 
 use gpui::prelude::*;
 use gpui::*;
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
 
 /// Width of the transparent band around the window used for the shadow and
@@ -35,6 +36,7 @@ pub struct SystemLook {
 }
 impl Global for SystemLook {}
 
+#[cfg(not(target_os = "macos"))]
 fn gsetting(schema: &str, key: &str) -> Option<String> {
     let out = Command::new("gsettings")
         .args(["get", schema, key])
@@ -51,6 +53,7 @@ fn gsetting(schema: &str, key: &str) -> Option<String> {
 
 /// Splits a Pango font description such as `Ubuntu Sans 11` into family and
 /// point size.
+#[cfg(any(not(target_os = "macos"), test))]
 fn parse_font(desc: &str) -> Option<(String, f32)> {
     let (family, size) = desc.trim().rsplit_once(' ')?;
     let size = size.parse::<f32>().ok().filter(|s| *s > 0.)?;
@@ -58,6 +61,7 @@ fn parse_font(desc: &str) -> Option<(String, f32)> {
     (!family.is_empty()).then(|| (family.to_owned(), size))
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
 fn parse_controls(side: &str) -> Vec<Control> {
     side.split(',')
         .filter_map(|name| match name.trim() {
@@ -71,6 +75,7 @@ fn parse_controls(side: &str) -> Vec<Control> {
 
 /// Parses `org.gnome.desktop.wm.preferences button-layout`, e.g.
 /// `appmenu:minimize,maximize,close`.
+#[cfg(any(not(target_os = "macos"), test))]
 fn parse_layout(layout: &str) -> (Vec<Control>, Vec<Control>) {
     match layout.split_once(':') {
         Some((left, right)) => (parse_controls(left), parse_controls(right)),
@@ -79,6 +84,18 @@ fn parse_layout(layout: &str) -> (Vec<Control>, Vec<Control>) {
 }
 
 impl SystemLook {
+    #[cfg(target_os = "macos")]
+    pub fn load() -> Self {
+        Self {
+            font_family: ".AppleSystemUIFont".into(),
+            font_size: px(13.),
+            left: vec![Control::Close, Control::Minimize, Control::Maximize],
+            right: vec![],
+            accent: 0x0a84ff,
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn load() -> Self {
         let (family, points) = gsetting("org.gnome.desktop.interface", "font-name")
             .as_deref()

@@ -1,31 +1,61 @@
 # Tickers
 
-A single-window GPUI watchlist for Linux with Yahoo Finance intraday prices, candlestick and line charts, volume, and extended-hours data. It reads and writes the shared watchlist at `$XDG_CONFIG_HOME/tickers/tickers.yaml` (normally `~/.config/tickers/tickers.yaml`).
+A single-window GPUI watchlist for Linux and macOS with Yahoo Finance intraday prices, candlestick and line charts, volume, and extended-hours data.
 
 ## Build and run
 
-From this directory, with Rust and a Vulkan-capable X11 or Wayland desktop:
+On Linux, with Rust and a Vulkan-capable X11 or Wayland desktop:
 
 ```sh
 ./install-build-deps.sh
 cargo run --locked --release -p tickers
 ```
 
-Enter comma-separated symbols and press Enter. Basic shows cards and sparklines. Detail shows the same selection in a resizable table. Drag the vertical separator to adjust the selector width. Hover a chart for the local time, OHLC and volume. Right-click an eligible quote for the Fidelity trade link.
-
-| Shortcut | Action |
-|---|---|
-| F5 or Ctrl+R | Refresh |
-| Ctrl+G | Switch between Candles and Line |
-| Ctrl+H | Switch between Market session and Full day |
-| Delete in the selector | Remove the selected symbol |
-| Ctrl+Q or Alt+F4 | Close |
-
-The refresh interval defaults to 15 seconds. To try the app with an empty watchlist, launch it with a temporary config directory.
+On macOS, install Rust and full Xcode with its Metal Toolchain. If Metal is missing, run `xcodebuild -downloadComponent MetalToolchain`. Then:
 
 ```sh
-XDG_CONFIG_HOME="$(mktemp -d)" target/release/tickers
+./install-build-deps.sh  # Checks Xcode and Metal on macOS
+cargo run --locked --release
 ```
+
+macOS uses the native title bar and system font; Linux keeps its existing GNOME appearance settings and Wayland decorations. The content uses a dark palette on both platforms.
+
+Enter comma-separated symbols and press Enter. Basic shows cards and sparklines. Detail shows the same selection in a resizable table. Drag the vertical separator to adjust the selector width. Hover a chart for the local time, OHLC and volume. Right-click an eligible quote for the Fidelity trade link.
+
+| Linux shortcut | macOS shortcut | Action |
+|---|---|---|
+| F5 or Ctrl+R | Cmd+R | Refresh |
+| Ctrl+G | Cmd+G | Switch between Candles and Line |
+| Ctrl+H | Cmd+Shift+H | Switch between Market session and Full day |
+| Delete in the selector | Delete (Backspace) in the selector | Remove the selected symbol |
+| Ctrl+Q or Alt+F4 | Cmd+Q or Cmd+W | Close |
+| Ctrl+A/C/X/V | Cmd+A/C/X/V | Select all / copy / cut / paste in the input |
+
+macOS also provides Edit and View menus and Cmd+Left/Right to move to the beginning/end of the input. Existing Control shortcuts remain available.
+
+## Configuration
+
+The refresh interval defaults to 15 seconds. The watchlist is stored at:
+
+- Linux: `$XDG_CONFIG_HOME/tickers/tickers.yaml` (normally `~/.config/tickers/tickers.yaml`).
+- macOS: `~/Library/Application Support/tickers/tickers.yaml`.
+
+Set `TICKERS_CONFIG_DIR` to override the watchlist directory on either platform. For example, to launch with an empty watchlist:
+
+```sh
+TICKERS_CONFIG_DIR="$(mktemp -d)" target/release/tickers
+```
+
+Existing Linux paths and files are unchanged. On macOS, `XDG_CONFIG_HOME` does not override the native default; use `TICKERS_CONFIG_DIR` instead.
+
+## macOS app bundle
+
+```sh
+./build-macos-app.sh
+open target/release/Tickers.app
+```
+
+Use `./build-macos-app.sh debug` for a faster development build. The bundle targets the build machine's architecture and can be copied to `/Applications`. It is ad-hoc signed for local use; distributing it requires Developer ID signing and notarization. Debian packaging remains independent.
 
 ## Debian package
 

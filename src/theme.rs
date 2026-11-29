@@ -69,6 +69,7 @@ pub fn direction_fill(value: f64) -> Rgba {
 }
 
 /// GNOME accent colour (`org.gnome.desktop.interface accent-color`).
+#[cfg(not(target_os = "macos"))]
 pub fn accent_from_name(name: &str) -> u32 {
     match name {
         "teal" => 0x2190a4,

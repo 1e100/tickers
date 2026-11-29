@@ -414,6 +414,10 @@ fn chart_to_quote(requested: &str, result: ChartResult) -> Quote {
 }
 
 pub(crate) fn default_config_path() -> Result<PathBuf> {
+    // Explicit app override works on every platform; otherwise retain native defaults.
+    if let Some(dir) = std::env::var_os("TICKERS_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
+        return Ok(PathBuf::from(dir).join("tickers.yaml"));
+    }
     let dir = dirs::config_dir().ok_or_else(|| anyhow!("could not determine config directory"))?;
     Ok(dir.join("tickers").join("tickers.yaml"))
 }
