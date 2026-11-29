@@ -48,20 +48,31 @@ TICKERS_CONFIG_DIR="$(mktemp -d)" target/release/tickers
 
 Existing Linux paths and files are unchanged. On macOS, `XDG_CONFIG_HOME` does not override the native default; use `TICKERS_CONFIG_DIR` instead.
 
-## macOS app bundle
+## Build script
 
 ```sh
-./build-macos-app.sh
+./build.sh          # release build
+./build.sh debug    # faster development build
+```
+
+`build.sh` builds for the platform it runs on.
+
+On macOS it produces `target/<profile>/Tickers.app`:
+
+```sh
+./build.sh
 open target/release/Tickers.app
 ```
 
-Use `./build-macos-app.sh debug` for a faster development build. The bundle targets the build machine's architecture and can be copied to `/Applications`. It is ad-hoc signed for local use; distributing it requires Developer ID signing and notarization. Debian packaging remains independent.
+The bundle targets the build machine's architecture and can be copied to `/Applications`. It is ad-hoc signed for local use; distributing it requires Developer ID signing and notarization.
+
+On Linux it produces `target/<profile>/tickers`. Release builds also produce a Debian package in `target/debian` when `cargo-deb` is installed.
 
 ## Debian package
 
 ```sh
 cargo install cargo-deb
-cargo deb -p tickers
+./build.sh          # or: cargo deb -p tickers
 ./reinstall-deb.sh
 ```
 
