@@ -162,10 +162,11 @@ impl Viewer {
         let mut metrics = column()
             .items_end()
             .flex_shrink_0()
-            .gap(px(4.))
+            .gap(px(2.))
             .child(
                 div()
                     .text_size(TEXT_LG)
+                    .line_height(px(22.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(format_price(q.regular_market_price)),
             )
@@ -175,7 +176,8 @@ impl Viewer {
                     .text_color(direction_text(q.regular_market_percent))
                     .rounded(RADIUS_SM)
                     .text_size(TEXT_SM)
-                    .px(px(7.))
+                    .line_height(px(18.))
+                    .px(px(6.))
                     .font_weight(FontWeight::BOLD)
                     .child(format_percent(q.regular_market_percent)),
             );
@@ -187,6 +189,7 @@ impl Viewer {
                 row()
                     .gap(px(5.))
                     .text_size(TEXT_SM)
+                    .line_height(px(18.))
                     .text_color(direction_text(pct))
                     .child(moon(px(13.)))
                     .child(format_percent(pct)),
@@ -195,13 +198,15 @@ impl Viewer {
         self.item(index, cx)
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(px(10.))
             .flex_1()
             .min_w_0()
-            .min_h(px(88.))
+            // Three metric rows (22 + 18 + 18 + gaps) plus padding and border,
+            // so cards without an after-hours row keep the same height.
+            .min_h(px(78.))
             .overflow_hidden()
-            .px(px(14.))
-            .py(px(10.))
+            .px(px(12.))
+            .py(px(6.))
             .rounded(RADIUS_LG)
             .border_2()
             .border_color(if selected {
@@ -219,11 +224,12 @@ impl Viewer {
                     .w(relative(0.34))
                     .flex_shrink_0()
                     .overflow_hidden()
-                    .gap(px(2.))
+                    .gap(px(1.))
                     .child(
                         div()
                             .truncate()
                             .text_size(TEXT_LG)
+                            .line_height(px(22.))
                             .font_weight(FontWeight::BOLD)
                             .child(q.symbol.clone()),
                     )
@@ -231,6 +237,7 @@ impl Viewer {
                         div()
                             .truncate()
                             .text_size(TEXT_SM)
+                            .line_height(px(18.))
                             .text_color(rgb(DIM))
                             .child(q.exchange.clone()),
                     ),
@@ -242,7 +249,7 @@ impl Viewer {
                 )
                 .flex_1()
                 .min_w_0()
-                .h(px(44.)),
+                .h(px(40.)),
             )
             .child(metrics)
     }
@@ -790,7 +797,7 @@ impl Render for Viewer {
         } else {
             let mut cards = column()
                 .id("card-scroll")
-                .gap(px(8.))
+                .gap(px(6.))
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -802,7 +809,7 @@ impl Render for Viewer {
                     .grid()
                     .grid_cols(2)
                     .flex_shrink_0()
-                    .gap(px(8.))
+                    .gap(px(6.))
                     .child(self.card(i, cx));
                 if i + 1 < self.quotes.len() {
                     pair = pair.child(self.card(i + 1, cx));
