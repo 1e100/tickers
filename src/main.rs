@@ -3,6 +3,7 @@ mod chrome;
 mod config_writer;
 mod data;
 mod input;
+mod network;
 mod plot;
 mod sparkline;
 mod startup;
@@ -34,6 +35,10 @@ actions!(
 struct Viewer {
     cfg: AppConfig,
     writer: config_writer::ConfigWriter,
+    network: network::Network,
+    quote_client: QuoteClient,
+    quote_task: Option<Task<()>>,
+    history_task: Option<Task<()>>,
     save_sequence: u64,
     input: Entity<input::TextInput>,
     focus: FocusHandle,
@@ -84,6 +89,10 @@ impl Viewer {
         let mut view = Self {
             cfg,
             writer: config_writer::ConfigWriter::new(path),
+            network: network::Network::new().expect("initialize networking runtime"),
+            quote_client: QuoteClient::new().expect("initialize HTTP client"),
+            quote_task: None,
+            history_task: None,
             save_sequence: 0,
             input: cx.new(input::new),
             focus,
@@ -127,6 +136,7 @@ impl Viewer {
         cx.notify();
     }
     fn refresh_history(&mut self, cx: &mut Context<Self>) {
+        self.history_task.take();
         self.history_revision += 1;
         if !self.history.as_ref().is_some_and(|history| {
             history.range == self.range
@@ -152,8 +162,11 @@ impl Viewer {
         self.history_loading = true;
         let range = self.range;
         let revision = self.history_revision;
-        let work = cx.background_spawn(async move { fetch_history(&quote, range) });
-        cx.spawn(async move |view, cx| {
+        let client = self.quote_client.clone();
+        let work = self
+            .network
+            .spawn(async move { fetch_history(&client, &quote, range).await });
+        self.history_task = Some(cx.spawn(async move |view, cx| {
             let result = work.await;
             let _ = view.update(cx, |v, cx| {
                 if revision != v.history_revision {
@@ -167,8 +180,7 @@ impl Viewer {
                 v.clear_hover();
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
     fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.loading || self.cfg.symbols.is_empty() {
@@ -178,8 +190,11 @@ impl Viewer {
         self.fetch_error = None;
         let symbols = self.cfg.symbols.clone();
         let revision = self.revision;
-        let work = cx.background_spawn(async move { fetch_quotes(&symbols) });
-        cx.spawn(async move |view, cx| {
+        let client = self.quote_client.clone();
+        let work = self
+            .network
+            .spawn(async move { fetch_quotes(&client, &symbols).await });
+        self.quote_task = Some(cx.spawn(async move |view, cx| {
             let result = work.await;
             let _ = view.update(cx, |v, cx| {
                 v.loading = false;
@@ -202,8 +217,7 @@ impl Viewer {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
         cx.notify();
     }
     fn save(&mut self, cx: &mut Context<Self>) {

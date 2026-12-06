@@ -6,8 +6,11 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use chrono::{DateTime, Local, TimeZone, Utc};
+use futures_util::{StreamExt, stream};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 pub(crate) const DEFAULT_REFRESH: Duration = Duration::from_secs(15);
 const YAHOO_CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,30 +283,38 @@ pub(crate) fn percent_css_class(percent: f64) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn fetch_quotes(symbols: &[String]) -> Result<Vec<Quote>> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .user_agent(concat!("Mozilla/5.0 tickers/", env!("CARGO_PKG_VERSION")))
-        .build()?;
-    // Each request is a separate round trip, so fetching them one after
-    // another makes startup time grow with the watchlist. Fetch in parallel.
-    let results: Vec<_> = std::thread::scope(|scope| {
-        let handles: Vec<_> = symbols
-            .iter()
-            .map(|symbol| {
-                let client = &client;
-                scope.spawn(move || fetch_chart_quote(client, symbol))
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| {
-                handle
-                    .join()
-                    .unwrap_or_else(|_| Err(anyhow!("quote fetch panicked")))
-            })
-            .collect()
-    });
+/// Shared connection pool and request budget for quotes and chart history.
+#[derive(Clone)]
+pub(crate) struct QuoteClient {
+    client: reqwest::Client,
+    chart_url: Url,
+    permits: Arc<Semaphore>,
+}
+
+impl QuoteClient {
+    pub(crate) fn new() -> Result<Self> {
+        Ok(Self {
+            client: reqwest::Client::builder()
+                .timeout(Duration::from_secs(8))
+                .user_agent(concat!("Mozilla/5.0 tickers/", env!("CARGO_PKG_VERSION")))
+                .build()?,
+            chart_url: Url::parse(YAHOO_CHART_URL)?,
+            permits: Arc::new(Semaphore::new(4)),
+        })
+    }
+}
+
+pub(crate) async fn fetch_quotes(client: &QuoteClient, symbols: &[String]) -> Result<Vec<Quote>> {
+    // Preserve watchlist order while keeping both active requests and queued
+    // futures bounded. History requests share the same four-request budget.
+    let results: Vec<_> = stream::iter(symbols.to_vec())
+        .map(|symbol| {
+            let client = client.clone();
+            async move { fetch_chart_quote(&client, &symbol).await }
+        })
+        .buffered(4)
+        .collect()
+        .await;
     let mut quotes = Vec::with_capacity(symbols.len());
     for (symbol, result) in symbols.iter().zip(results) {
         match result {
@@ -340,19 +351,19 @@ pub(crate) fn fetch_quotes(symbols: &[String]) -> Result<Vec<Quote>> {
     Ok(quotes)
 }
 
-fn fetch_chart_quote(client: &reqwest::blocking::Client, symbol: &str) -> Result<Quote> {
+async fn fetch_chart_quote(client: &QuoteClient, symbol: &str) -> Result<Quote> {
     Ok(chart_to_quote(
         symbol,
-        fetch_chart(client, symbol, ChartRange::Day)?,
+        fetch_chart(client, symbol, ChartRange::Day).await?,
     ))
 }
 
-pub(crate) fn fetch_history(quote: &Quote, range: ChartRange) -> Result<Quote> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .user_agent(concat!("Mozilla/5.0 tickers/", env!("CARGO_PKG_VERSION")))
-        .build()?;
-    let result = fetch_chart(&client, &quote.requested, range)?;
+pub(crate) async fn fetch_history(
+    client: &QuoteClient,
+    quote: &Quote,
+    range: ChartRange,
+) -> Result<Quote> {
+    let result = fetch_chart(client, &quote.requested, range).await?;
     let bars = result
         .indicators
         .quote
@@ -365,12 +376,8 @@ pub(crate) fn fetch_history(quote: &Quote, range: ChartRange) -> Result<Quote> {
     Ok(history)
 }
 
-fn fetch_chart(
-    client: &reqwest::blocking::Client,
-    symbol: &str,
-    range: ChartRange,
-) -> Result<ChartResult> {
-    let mut url = Url::parse(YAHOO_CHART_URL)?;
+async fn fetch_chart(client: &QuoteClient, symbol: &str, range: ChartRange) -> Result<ChartResult> {
+    let mut url = client.chart_url.clone();
     url.path_segments_mut()
         .map_err(|_| anyhow!("invalid yahoo chart base url"))?
         .push(symbol);
@@ -387,10 +394,11 @@ fn fetch_chart(
         )
         .append_pair("events", "history");
 
-    let response = client.get(url).send()?;
+    let _permit = client.permits.acquire().await?;
+    let response = client.client.get(url).send().await?;
     let status = response.status();
     if !status.is_success() {
-        let body = response.text().unwrap_or_default();
+        let body = response.text().await.unwrap_or_default();
         if status.as_u16() == 429 {
             return Err(anyhow!("rate limited by yahoo"));
         }
@@ -401,7 +409,7 @@ fn fetch_chart(
         ));
     }
 
-    let decoded: ChartResponse = response.json()?;
+    let decoded: ChartResponse = response.json().await?;
     if let Some(err) = decoded.chart.error {
         return Err(anyhow!("{}: {}", err.code, err.description));
     }
@@ -893,6 +901,106 @@ fn truncate_plain(value: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn async_requests_share_limit_and_preserve_order_and_errors() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Instant;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = Url::parse(&format!("http://{}/chart", listener.local_addr().unwrap())).unwrap();
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let server_peak = peak.clone();
+        let server = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut workers = Vec::new();
+            while workers.len() < 9 {
+                match listener.accept() {
+                    Ok((mut socket, _)) => {
+                        let active = active.clone();
+                        let peak = server_peak.clone();
+                        workers.push(std::thread::spawn(move || {
+                            socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                            let mut reader = BufReader::new(socket.try_clone().unwrap());
+                            let mut request = String::new();
+                            reader.read_line(&mut request).unwrap();
+                            loop {
+                                let mut line = String::new();
+                                reader.read_line(&mut line).unwrap();
+                                if line == "\r\n" || line.is_empty() { break; }
+                            }
+                            let count = active.fetch_add(1, Ordering::SeqCst) + 1;
+                            peak.fetch_max(count, Ordering::SeqCst);
+                            // Keep requests overlapping and finish the first quote last.
+                            let delay = if request.contains("/SLOW?") { 80 } else { 20 };
+                            std::thread::sleep(Duration::from_millis(delay));
+                            let (status, body) = if request.contains("/BAD?") {
+                                ("429 Too Many Requests", "limited")
+                            } else {
+                                ("200 OK", r#"{"chart":{"result":[{"meta":{"regularMarketPrice":123},"indicators":{}}]}}"#)
+                            };
+                            active.fetch_sub(1, Ordering::SeqCst);
+                            write!(socket, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                        }));
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        assert!(Instant::now() < deadline, "missing HTTP requests");
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+            }
+            for worker in workers {
+                worker.join().unwrap();
+            }
+        });
+
+        let mut client = QuoteClient::new().unwrap();
+        client.chart_url = url;
+        // Avoid machine proxy settings affecting a local transport test.
+        client.client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let symbols: Vec<String> = ["SLOW", "BAD", "C", "D", "E", "F"].map(String::from).into();
+        let quote = quote_with_points(Vec::new());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (quotes, histories) = runtime.block_on(async {
+            futures_util::join!(
+                fetch_quotes(&client, &symbols),
+                futures_util::future::join_all((0..3).map(|_| fetch_history(
+                    &client,
+                    &quote,
+                    ChartRange::Month
+                )))
+            )
+        });
+        server.join().unwrap();
+        let quotes = quotes.unwrap();
+        assert_eq!(
+            quotes.iter().map(|q| &q.requested).collect::<Vec<_>>(),
+            symbols.iter().collect::<Vec<_>>()
+        );
+        assert_eq!(quotes[1].error.as_deref(), Some("rate limited by yahoo"));
+        for (index, quote) in quotes.iter().enumerate().filter(|(index, _)| *index != 1) {
+            assert!(quote.error.is_none(), "quote {index}: {:?}", quote.error);
+            assert_eq!(quote.regular_market_price, 123.);
+        }
+        assert!(
+            histories
+                .into_iter()
+                .all(|result| result.unwrap().range == ChartRange::Month)
+        );
+        assert!((2..=4).contains(&peak.load(Ordering::SeqCst)));
+    }
 
     #[test]
     fn historical_ranges_keep_all_sessions_and_use_starting_price() {
