@@ -26,11 +26,11 @@ pub fn paint_sparkline(
         .iter()
         .fold((baseline, baseline), |(lo, hi), &v| (lo.min(v), hi.max(v)));
     let span = if max_y == min_y { 1.0 } else { max_y - min_y };
-    let top = 7.0;
-    let bottom = height as f64 - 12.0;
-    let plot_height = (bottom - top).max(1.0);
     // Leave room for the end dot.
     let dot = 3.;
+    let top = dot as f64 + 1.0;
+    let bottom = height as f64 - top;
+    let plot_height = (bottom - top).max(1.0);
     let x_step = (width - dot) as f64 / (values.len() - 1) as f64;
     let at = |x: f64, value: f64| {
         bounds.origin

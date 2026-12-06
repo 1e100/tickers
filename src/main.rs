@@ -103,7 +103,7 @@ impl Viewer {
             history_loading: false,
             history_error: None,
             detail: false,
-            divider: 580.,
+            divider: 435.,
             columns: [108., 128., 104., 218., 112.],
             drag: None,
             basic_scroll: ScrollHandle::new(),

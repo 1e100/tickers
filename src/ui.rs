@@ -159,53 +159,40 @@ impl Viewer {
             format_price(q.regular_market_price),
             format_percent(q.regular_market_percent)
         );
-        let mut metrics = column()
-            .items_end()
-            .flex_shrink_0()
-            .gap(px(2.))
-            .child(
-                div()
-                    .text_size(TEXT_LG)
-                    .line_height(px(22.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(format_price(q.regular_market_price)),
-            )
+        // After-hours change on the left, day change on the right, so the
+        // day badge stays put whether or not there is an after-hours quote.
+        let after_hours = has_post_market_quote(&q).then(|| {
+            let pct = q
+                .post_market_percent
+                .unwrap_or(q.post_market_change.unwrap_or_default());
+            row()
+                .gap(px(4.))
+                .text_color(direction_text(pct))
+                .child(moon(px(12.)))
+                .child(format_percent(pct))
+        });
+        let changes = row()
+            .justify_between()
+            .gap(px(8.))
+            .text_size(TEXT_SM)
+            .line_height(px(18.))
+            .child(div().children(after_hours))
             .child(
                 div()
                     .bg(direction_fill(q.regular_market_percent))
                     .text_color(direction_text(q.regular_market_percent))
                     .rounded(RADIUS_SM)
-                    .text_size(TEXT_SM)
-                    .line_height(px(18.))
                     .px(px(6.))
                     .font_weight(FontWeight::BOLD)
                     .child(format_percent(q.regular_market_percent)),
             );
-        if has_post_market_quote(&q) {
-            let pct = q
-                .post_market_percent
-                .unwrap_or(q.post_market_change.unwrap_or_default());
-            metrics = metrics.child(
-                row()
-                    .gap(px(5.))
-                    .text_size(TEXT_SM)
-                    .line_height(px(18.))
-                    .text_color(direction_text(pct))
-                    .child(moon(px(13.)))
-                    .child(format_percent(pct)),
-            );
-        }
         self.item(index, cx)
             .flex()
-            .items_center()
-            .gap(px(10.))
-            .flex_1()
+            .flex_col()
+            .gap(px(2.))
             .min_w_0()
-            // Three metric rows (22 + 18 + 18 + gaps) plus padding and border,
-            // so cards without an after-hours row keep the same height.
-            .min_h(px(78.))
             .overflow_hidden()
-            .px(px(12.))
+            .px(px(10.))
             .py(px(6.))
             .rounded(RADIUS_LG)
             .border_2()
@@ -219,39 +206,34 @@ impl Viewer {
             .focus(move |d| d.border_color(with_alpha(accent, 0.5)))
             .tooltip(move |_, cx| cx.new(|_| Tip(tooltip.clone())).into())
             .child(
-                column()
-                    .min_w_0()
-                    .w(relative(0.34))
-                    .flex_shrink_0()
-                    .overflow_hidden()
-                    .gap(px(1.))
+                row()
+                    .gap(px(8.))
+                    .text_size(TEXT_MD)
+                    .line_height(px(20.))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .truncate()
-                            .text_size(TEXT_LG)
-                            .line_height(px(22.))
                             .font_weight(FontWeight::BOLD)
                             .child(q.symbol.clone()),
                     )
                     .child(
                         div()
-                            .truncate()
-                            .text_size(TEXT_SM)
-                            .line_height(px(18.))
-                            .text_color(rgb(DIM))
-                            .child(q.exchange.clone()),
+                            .flex_shrink_0()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format_price(q.regular_market_price)),
                     ),
             )
+            .child(changes)
             .child(
                 canvas(
                     |_, _, _| (),
                     move |b, _, w, _| sparkline::paint_sparkline(b, w, &spark, spark_baseline),
                 )
-                .flex_1()
-                .min_w_0()
-                .h(px(40.)),
+                .w_full()
+                .h(px(24.)),
             )
-            .child(metrics)
     }
     fn grabber(&self, col: Option<usize>, cx: &Context<Self>) -> Div {
         let accent = self.accent(cx);
@@ -797,24 +779,22 @@ impl Render for Viewer {
         } else {
             let mut cards = column()
                 .id("card-scroll")
-                .gap(px(6.))
+                .gap(px(CARD_GAP))
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(&self.basic_scroll);
-            for i in (0..self.quotes.len()).step_by(2) {
+            let n = CARD_COLUMNS;
+            for i in (0..self.quotes.len()).step_by(n) {
                 // Equal grid tracks include card padding and borders. A bare
                 // flex spacer gives the last card more width than its peers.
-                let mut pair = div()
+                let line = div()
                     .grid()
-                    .grid_cols(2)
+                    .grid_cols(n as u16)
                     .flex_shrink_0()
-                    .gap(px(6.))
-                    .child(self.card(i, cx));
-                if i + 1 < self.quotes.len() {
-                    pair = pair.child(self.card(i + 1, cx));
-                }
-                cards = cards.child(pair);
+                    .gap(px(CARD_GAP))
+                    .children((i..(i + n).min(self.quotes.len())).map(|j| self.card(j, cx)));
+                cards = cards.child(line);
             }
             left = left.child(cards);
         }
@@ -984,10 +964,14 @@ impl Viewer {
         if self.detail {
             self.table_scroll.scroll_to_item(self.selected)
         } else {
-            self.basic_scroll.scroll_to_item(self.selected / 2)
+            self.basic_scroll
+                .scroll_to_item(self.selected / CARD_COLUMNS)
         }
     }
 }
+const CARD_GAP: f32 = 6.;
+const CARD_COLUMNS: usize = 2;
+
 fn trade_url(symbol: &str) -> reqwest::Url {
     let mut url =
         reqwest::Url::parse("https://digital.fidelity.com/ftgw/digital/trade-equity/index")
