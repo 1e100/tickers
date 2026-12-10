@@ -129,7 +129,7 @@ impl Viewer {
             .tab_index(0)
             .cursor_pointer()
             .on_click(cx.listener(move |v, _, window, cx| {
-                v.focus.focus(window);
+                v.focus.focus(window, cx);
                 v.select(index, cx)
             }))
             .when(can_trade_at_fidelity(q), |el| {
@@ -673,6 +673,8 @@ fn paint_hover(
         let _ = line.paint(
             pos + point(px(12.), px(9. + line_height * i as f32)),
             px(line_height),
+            TextAlign::Left,
+            None,
             w,
             cx,
         );
@@ -687,7 +689,7 @@ impl Render for Viewer {
             .child(
                 div()
                     .w(px(380.))
-                    .flex_shrink()
+                    .flex_shrink(1.)
                     .min_w(px(160.))
                     .child(self.input.clone()),
             )
@@ -723,7 +725,7 @@ impl Render for Viewer {
                 segment(id, title, self.detail == detail).on_click(cx.listener(
                     move |v, _, w, cx| {
                         v.detail = detail;
-                        v.focus.focus(w);
+                        v.focus.focus(w, cx);
                         cx.notify()
                     },
                 )),
@@ -886,8 +888,8 @@ impl Render for Viewer {
                 v.menu = None;
                 cx.notify()
             }))
-            .on_action(cx.listener(|_, _: &NextFocus, w, _| w.focus_next()))
-            .on_action(cx.listener(|_, _: &PrevFocus, w, _| w.focus_prev()))
+            .on_action(cx.listener(|_, _: &NextFocus, w, cx| w.focus_next(cx)))
+            .on_action(cx.listener(|_, _: &PrevFocus, w, cx| w.focus_prev(cx)))
             .on_action(cx.listener(|v, _: &Previous, _, cx| v.step(-1, cx)))
             .on_action(cx.listener(|v, _: &Next, _, cx| v.step(1, cx)))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, w, cx| {

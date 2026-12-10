@@ -167,6 +167,7 @@ pub fn window_frame(
         .when(!tiling.right, |d| d.border_r_1())
         .when(!tiling.is_tiled(), |d| {
             d.shadow(vec![BoxShadow {
+                inset: false,
                 color: hsla(0., 0., 0., if active { 0.5 } else { 0.3 }),
                 offset: point(px(0.), px(2.)),
                 blur_radius: px(8.),

@@ -4,6 +4,8 @@ A single-window GPUI watchlist for Linux and macOS with Yahoo Finance prices, ca
 
 ## Build and run
 
+Tickers uses [GPUI v0.3.0](https://github.com/zed-industries/gpui/tree/v0.3.0) and requires Rust 1.100 or newer; rustup selects the pinned toolchain automatically.
+
 On Linux, with Rust and a Vulkan-capable X11 or Wayland desktop:
 
 ```sh

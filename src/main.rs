@@ -6,7 +6,6 @@ mod input;
 mod network;
 mod plot;
 mod sparkline;
-mod startup;
 mod theme;
 mod ui;
 
@@ -85,7 +84,7 @@ impl Viewer {
             }
         });
         let focus = cx.focus_handle().tab_stop(true);
-        focus.focus(window);
+        focus.focus(window, cx);
         let mut view = Self {
             cfg,
             writer: config_writer::ConfigWriter::new(path),
@@ -293,15 +292,7 @@ impl Viewer {
     }
 }
 fn main() {
-    // GPUI reallocates a window-sized multisampled texture for path drawing
-    // on every resize step, which roughly doubles the cost of each step on a
-    // large window with integrated graphics. Nothing here draws paths (see
-    // `plot.rs`), so multisampling buys nothing.
-    if std::env::var_os("ZED_PATH_SAMPLE_COUNT").is_none() {
-        // SAFETY: no other threads exist yet.
-        unsafe { std::env::set_var("ZED_PATH_SAMPLE_COUNT", "1") };
-    }
-    Application::new().run(|cx: &mut App| {
+    gpui_platform::application().run(|cx: &mut App| {
         cx.set_global(chrome::SystemLook::load());
         input::bind_keys(cx);
         // Native macOS menus display the first registered binding for an action.
@@ -355,14 +346,14 @@ fn main() {
                 },
             ]);
         }
-        cx.on_window_closed(|cx| {
+        cx.on_window_closed(|cx, _window_id| {
             if cx.windows().is_empty() {
                 cx.quit()
             }
         })
         .detach();
         let bounds = Bounds::centered(None, size(px(1400.), px(860.)), cx);
-        cx.open_window(
+        let open = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Maximized(bounds)),
                 // Some Wayland compositors leave all decoration drawing to the client.
@@ -375,12 +366,12 @@ fn main() {
                 }),
                 ..Default::default()
             },
-            |window, cx| {
-                window.on_next_frame(|window, _| startup::finish(window));
-                cx.new(|cx| Viewer::new(window, cx))
-            },
-        )
-        .expect("open Tickers window");
-        cx.activate(true);
+            |window, cx| cx.new(|cx| Viewer::new(window, cx)),
+        );
+        cx.spawn(async move |cx| {
+            open.await.expect("open Tickers window");
+            cx.update(|cx| cx.activate(true));
+        })
+        .detach();
     });
 }

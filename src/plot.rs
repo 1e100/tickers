@@ -238,8 +238,15 @@ impl DrawingBackend for GpuiBackend<'_> {
         // baseline `ascent` below the origin.
         let line_height = line.ascent + line.descent;
         let origin = self.at(pos) + point(dx, px(baseline) - line.ascent);
-        line.paint(origin, line_height, self.window, self.cx)
-            .map_err(|err| DrawingErrorKind::DrawingError(PaintError(err.to_string())))
+        line.paint(
+            origin,
+            line_height,
+            TextAlign::Left,
+            None,
+            self.window,
+            self.cx,
+        )
+        .map_err(|err| DrawingErrorKind::DrawingError(PaintError(err.to_string())))
     }
 
     fn estimate_text_size<T: BackendTextStyle>(

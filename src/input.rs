@@ -5,8 +5,8 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, hsla,
-    point, prelude::*, px, relative, rgb, size,
+    SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
+    fill, hsla, point, prelude::*, px, relative, rgb, size,
 };
 use unicode_segmentation::*;
 
@@ -99,7 +99,7 @@ impl TextInput {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.focus_handle.focus(_window);
+        self.focus_handle.focus(_window, cx);
         self.is_selecting = true;
 
         if event.modifiers.shift {
@@ -393,14 +393,6 @@ struct PrepaintState {
     selection: Option<PaintQuad>,
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = PrepaintState;
@@ -549,6 +541,8 @@ impl Element for TextElement {
         line.paint(
             point(bounds.origin.x - prepaint.scroll_x, bounds.origin.y),
             window.line_height(),
+            TextAlign::Left,
+            None,
             window,
             cx,
         )
