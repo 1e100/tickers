@@ -325,10 +325,12 @@ fn main() {
             cx.set_menus(vec![
                 Menu {
                     name: "Tickers".into(),
+                    disabled: false,
                     items: vec![MenuItem::action("Quit Tickers", Close)],
                 },
                 Menu {
                     name: "Edit".into(),
+                    disabled: false,
                     items: vec![
                         MenuItem::action("Cut", input::Cut),
                         MenuItem::action("Copy", input::Copy),
@@ -338,6 +340,7 @@ fn main() {
                 },
                 Menu {
                     name: "View".into(),
+                    disabled: false,
                     items: vec![
                         MenuItem::action("Refresh", Refresh),
                         MenuItem::action("Toggle Chart Style", ToggleChart),
