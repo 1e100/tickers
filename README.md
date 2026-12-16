@@ -1,5 +1,7 @@
 # Tickers
 
+![Tickers on macOS showing the watchlist and AAPL’s one-day candlestick and volume charts](images/tickers.png)
+
 A single-window GPUI watchlist for Linux and macOS with Yahoo Finance prices, candlestick and line charts, volume, and extended-hours data.
 
 ## Build and run
