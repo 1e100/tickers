@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
@@ -527,7 +527,7 @@ pub(crate) fn default_config_path() -> Result<PathBuf> {
     Ok(dir.join("tickers").join("tickers.yaml"))
 }
 
-pub(crate) fn load_config(path: &PathBuf) -> Result<AppConfig> {
+pub(crate) fn load_config(path: &Path) -> Result<AppConfig> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
@@ -551,7 +551,7 @@ pub(crate) fn load_config(path: &PathBuf) -> Result<AppConfig> {
     })
 }
 
-pub(crate) fn save_config(path: &PathBuf, cfg: &AppConfig) -> Result<()> {
+pub(crate) fn save_config(path: &Path, cfg: &AppConfig) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
