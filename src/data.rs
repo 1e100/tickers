@@ -97,6 +97,40 @@ pub(crate) struct Quote {
     pub error: Option<String>,
 }
 
+impl Quote {
+    /// A zeroed placeholder for a symbol whose quote request failed. The UI
+    /// renders placeholder values wherever `error` is set.
+    fn failed(requested: &str, error: String) -> Self {
+        Self {
+            requested: requested.into(),
+            symbol: requested.into(),
+            instrument_type: String::new(),
+            exchange: String::new(),
+            regular_market_price: 0.0,
+            regular_market_change: 0.0,
+            regular_market_percent: 0.0,
+            post_market_price: None,
+            post_market_change: None,
+            post_market_percent: None,
+            post_market_time: None,
+            previous_close: 0.0,
+            open: 0.0,
+            day_high: 0.0,
+            day_low: 0.0,
+            fifty_two_week_high: 0.0,
+            fifty_two_week_low: 0.0,
+            volume: 0,
+            market_time: None,
+            regular_start: None,
+            regular_end: None,
+            currency: String::new(),
+            intraday: Vec::new(),
+            range: ChartRange::Day,
+            error: Some(error),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct PricePoint {
     pub time: DateTime<Utc>,
@@ -319,33 +353,7 @@ pub(crate) async fn fetch_quotes(client: &QuoteClient, symbols: &[String]) -> Re
     for (symbol, result) in symbols.iter().zip(results) {
         match result {
             Ok(quote) => quotes.push(quote),
-            Err(err) => quotes.push(Quote {
-                requested: symbol.clone(),
-                symbol: symbol.clone(),
-                instrument_type: String::new(),
-                exchange: String::new(),
-                regular_market_price: 0.0,
-                regular_market_change: 0.0,
-                regular_market_percent: 0.0,
-                post_market_price: None,
-                post_market_change: None,
-                post_market_percent: None,
-                post_market_time: None,
-                previous_close: 0.0,
-                open: 0.0,
-                day_high: 0.0,
-                day_low: 0.0,
-                fifty_two_week_high: 0.0,
-                fifty_two_week_low: 0.0,
-                volume: 0,
-                market_time: None,
-                regular_start: None,
-                regular_end: None,
-                currency: String::new(),
-                intraday: Vec::new(),
-                range: ChartRange::Day,
-                error: Some(err.to_string()),
-            }),
+            Err(err) => quotes.push(Quote::failed(symbol, err.to_string())),
         }
     }
     Ok(quotes)
