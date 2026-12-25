@@ -261,25 +261,25 @@ pub(crate) fn can_trade_at_fidelity(quote: &Quote) -> bool {
         && !symbol.ends_with("-USD")
 }
 
-pub(crate) fn price_css_class(price: f64, open: f64) -> Option<&'static str> {
+pub(crate) fn price_css_class(price: f64, open: f64) -> &'static str {
     if open <= 0.0 || price <= 0.0 {
-        Some("price-flat")
+        "price-flat"
     } else if price > open {
-        Some("price-up")
+        "price-up"
     } else if price < open {
-        Some("price-down")
+        "price-down"
     } else {
-        Some("price-flat")
+        "price-flat"
     }
 }
 
-pub(crate) fn percent_css_class(percent: f64) -> Option<&'static str> {
+pub(crate) fn percent_css_class(percent: f64) -> &'static str {
     if percent > 0.0 {
-        Some("price-up")
+        "price-up"
     } else if percent < 0.0 {
-        Some("price-down")
+        "price-down"
     } else {
-        Some("price-flat")
+        "price-flat"
     }
 }
 
@@ -902,14 +902,14 @@ pub(crate) fn detail_rows(quote: &Quote) -> Vec<(&'static str, String, Option<&'
     let price_style = price_css_class(quote.regular_market_price, quote.open);
     let change_style = percent_css_class(quote.regular_market_percent);
     let mut rows = vec![
-        ("Price", price_with_currency(quote), price_style),
+        ("Price", price_with_currency(quote), Some(price_style)),
         (
             "Change",
             format!(
                 "{:+.2} ({:+.2}%)",
                 quote.regular_market_change, quote.regular_market_percent
             ),
-            change_style,
+            Some(change_style),
         ),
         ("Open", money(quote.open), None),
         ("Previous", money(quote.previous_close), None),
@@ -947,7 +947,7 @@ pub(crate) fn detail_rows(quote: &Quote) -> Vec<(&'static str, String, Option<&'
                     quote.post_market_change.unwrap_or(0.0),
                     quote.post_market_percent.unwrap_or(0.0),
                 ),
-                percent_css_class(quote.post_market_percent.unwrap_or(0.0)),
+                Some(percent_css_class(quote.post_market_percent.unwrap_or(0.0))),
             ),
         );
     }

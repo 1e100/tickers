@@ -343,8 +343,8 @@ impl Viewer {
                 .focus(move |d| d.bg(with_alpha(accent, 0.12)));
             for (j, value) in values.into_iter().enumerate() {
                 let style = match j {
-                    1 if !error => price_css_class(q.regular_market_price, q.open),
-                    2 if !error => percent_css_class(q.regular_market_percent),
+                    1 if !error => Some(price_css_class(q.regular_market_price, q.open)),
+                    2 if !error => Some(percent_css_class(q.regular_market_percent)),
                     _ => None,
                 };
                 cells = cells.child(
