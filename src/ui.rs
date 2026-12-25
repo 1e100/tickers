@@ -465,11 +465,7 @@ impl Viewer {
     /// Label/value list for the selected symbol, under the watchlist.
     fn details(&self) -> Option<impl IntoElement> {
         let q = self.quotes.get(self.selected)?;
-        // Chart and Hours are shown as toggles above the chart instead.
-        let rows: Vec<_> = detail_rows(q, self.mode, self.hours)
-            .into_iter()
-            .filter(|(label, _, _)| !matches!(*label, "Chart" | "Hours"))
-            .collect();
+        let rows = detail_rows(q);
         let last = rows.len().saturating_sub(1);
         let mut list = column()
             .id("details")

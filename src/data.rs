@@ -898,11 +898,7 @@ fn truncate_plain(value: &str, width: usize) -> String {
     }
 }
 
-pub fn detail_rows(
-    quote: &Quote,
-    mode: ChartMode,
-    hours: ChartHoursMode,
-) -> Vec<(&'static str, String, Option<&'static str>)> {
+pub(crate) fn detail_rows(quote: &Quote) -> Vec<(&'static str, String, Option<&'static str>)> {
     let price_style = price_css_class(quote.regular_market_price, quote.open);
     let change_style = percent_css_class(quote.regular_market_percent);
     let mut rows = vec![
@@ -938,8 +934,6 @@ pub fn detail_rows(
             format!("{} x {INTRADAY_INTERVAL}", quote.intraday.len()),
             None,
         ),
-        ("Chart", format!("{} (Ctrl+G)", mode.label()), None),
-        ("Hours", format!("{} (Ctrl+H)", hours.label()), None),
         ("Exchange", quote.exchange.clone(), None),
     ];
     if has_active_post_market(quote) {
