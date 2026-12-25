@@ -898,6 +898,68 @@ fn truncate_plain(value: &str, width: usize) -> String {
     }
 }
 
+pub fn detail_rows(
+    quote: &Quote,
+    mode: ChartMode,
+    hours: ChartHoursMode,
+) -> Vec<(&'static str, String, Option<&'static str>)> {
+    let price_style = price_css_class(quote.regular_market_price, quote.open);
+    let change_style = percent_css_class(quote.regular_market_percent);
+    let mut rows = vec![
+        ("Price", price_with_currency(quote), price_style),
+        (
+            "Change",
+            format!(
+                "{:+.2} ({:+.2}%)",
+                quote.regular_market_change, quote.regular_market_percent
+            ),
+            change_style,
+        ),
+        ("Open", money(quote.open), None),
+        ("Previous", money(quote.previous_close), None),
+        (
+            "Day",
+            format!("{} - {}", money(quote.day_low), money(quote.day_high)),
+            None,
+        ),
+        (
+            "52W",
+            format!(
+                "{} - {}",
+                money(quote.fifty_two_week_low),
+                money(quote.fifty_two_week_high)
+            ),
+            None,
+        ),
+        ("Volume", compact_int(quote.volume), None),
+        ("Updated", local_hms(quote.market_time), None),
+        (
+            "Bars",
+            format!("{} x {INTRADAY_INTERVAL}", quote.intraday.len()),
+            None,
+        ),
+        ("Chart", format!("{} (Ctrl+G)", mode.label()), None),
+        ("Hours", format!("{} (Ctrl+H)", hours.label()), None),
+        ("Exchange", quote.exchange.clone(), None),
+    ];
+    if has_active_post_market(quote) {
+        rows.insert(
+            2,
+            (
+                "After Hours",
+                format!(
+                    "{}  {:+.2} ({:+.2}%)",
+                    post_market_price_with_currency(quote),
+                    quote.post_market_change.unwrap_or(0.0),
+                    quote.post_market_percent.unwrap_or(0.0),
+                ),
+                percent_css_class(quote.post_market_percent.unwrap_or(0.0)),
+            ),
+        );
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1240,65 +1302,4 @@ mod tests {
             .single()
             .unwrap()
     }
-}
-pub fn detail_rows(
-    quote: &Quote,
-    mode: ChartMode,
-    hours: ChartHoursMode,
-) -> Vec<(&'static str, String, Option<&'static str>)> {
-    let price_style = price_css_class(quote.regular_market_price, quote.open);
-    let change_style = percent_css_class(quote.regular_market_percent);
-    let mut rows = vec![
-        ("Price", price_with_currency(quote), price_style),
-        (
-            "Change",
-            format!(
-                "{:+.2} ({:+.2}%)",
-                quote.regular_market_change, quote.regular_market_percent
-            ),
-            change_style,
-        ),
-        ("Open", money(quote.open), None),
-        ("Previous", money(quote.previous_close), None),
-        (
-            "Day",
-            format!("{} - {}", money(quote.day_low), money(quote.day_high)),
-            None,
-        ),
-        (
-            "52W",
-            format!(
-                "{} - {}",
-                money(quote.fifty_two_week_low),
-                money(quote.fifty_two_week_high)
-            ),
-            None,
-        ),
-        ("Volume", compact_int(quote.volume), None),
-        ("Updated", local_hms(quote.market_time), None),
-        (
-            "Bars",
-            format!("{} x {INTRADAY_INTERVAL}", quote.intraday.len()),
-            None,
-        ),
-        ("Chart", format!("{} (Ctrl+G)", mode.label()), None),
-        ("Hours", format!("{} (Ctrl+H)", hours.label()), None),
-        ("Exchange", quote.exchange.clone(), None),
-    ];
-    if has_active_post_market(quote) {
-        rows.insert(
-            2,
-            (
-                "After Hours",
-                format!(
-                    "{}  {:+.2} ({:+.2}%)",
-                    post_market_price_with_currency(quote),
-                    quote.post_market_change.unwrap_or(0.0),
-                    quote.post_market_percent.unwrap_or(0.0),
-                ),
-                percent_css_class(quote.post_market_percent.unwrap_or(0.0)),
-            ),
-        );
-    }
-    rows
 }

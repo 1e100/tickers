@@ -430,7 +430,14 @@ pub fn fill_polygon(window: &mut Window, points: &[Point<Pixels>], color: Hsla) 
             }
         }
         crossings.sort_by(f32::total_cmp);
-        columns.push(crossings.chunks_exact(2).map(|c| (c[0], c[1])).collect());
+        columns.push(
+            crossings
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| (c[0], c[1]))
+                .collect(),
+        );
     }
     paint_columns(window, first, columns, color);
 }
