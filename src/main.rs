@@ -47,7 +47,7 @@ struct Viewer {
     loading: bool,
     updated: Option<DateTime<Local>>,
     notice: String,
-    save_error: Option<String>,
+    config_error: Option<String>,
     fetch_error: Option<String>,
     mode: ChartMode,
     hours: ChartHoursMode,
@@ -70,10 +70,22 @@ struct Viewer {
 impl Viewer {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let path = default_config_path().unwrap_or_else(|_| PathBuf::from("tickers.yaml"));
-        let cfg = load_config(&path).unwrap_or(AppConfig {
-            symbols: vec![],
-            refresh: DEFAULT_REFRESH,
-        });
+        // A corrupt config must not silently reset the watchlist and then
+        // overwrite the file on the next save, so surface the failure and
+        // start with an empty list.
+        let (cfg, config_error) = match load_config(&path) {
+            Ok(cfg) => (cfg, None),
+            Err(err) => (
+                AppConfig {
+                    symbols: vec![],
+                    refresh: DEFAULT_REFRESH,
+                },
+                Some(format!(
+                    "Config load failed for {}: {err:#}",
+                    path.display()
+                )),
+            ),
+        };
         let interval = Duration::from_secs(cfg.refresh.as_secs().max(1));
         let timer = cx.spawn(async move |view, cx| {
             loop {
@@ -100,7 +112,7 @@ impl Viewer {
             revision: 0,
             loading: false,
             notice: String::new(),
-            save_error: None,
+            config_error,
             fetch_error: None,
             updated: None,
             mode: ChartMode::Candles,
@@ -229,7 +241,7 @@ impl Viewer {
                 .unwrap_or_else(|_| Err("Config save failed: writer stopped".into()));
             let _ = view.update(cx, |v, cx| {
                 if sequence == v.save_sequence {
-                    v.save_error = result.err();
+                    v.config_error = result.err();
                     cx.notify();
                 }
             });

@@ -814,7 +814,10 @@ impl Render for Viewer {
                     .child(self.notice.clone()),
             );
         }
-        for err in [&self.fetch_error, &self.save_error].into_iter().flatten() {
+        for err in [&self.fetch_error, &self.config_error]
+            .into_iter()
+            .flatten()
+        {
             status = status.child(
                 div()
                     .truncate()
