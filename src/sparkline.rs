@@ -125,3 +125,24 @@ fn group_digits(value: &str) -> String {
     }
     out.chars().rev().collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{format_percent, format_price};
+
+    #[test]
+    fn formats_prices_with_digit_groups() {
+        assert_eq!(format_price(0.0), "--");
+        assert_eq!(format_price(f64::NAN), "--");
+        assert_eq!(format_price(999.99), "999.99");
+        assert_eq!(format_price(1234.5), "1,234.50");
+        assert_eq!(format_price(-1234.5), "-1,234.50");
+    }
+
+    #[test]
+    fn formats_percentages_with_explicit_sign() {
+        assert_eq!(format_percent(1.25), "+1.25%");
+        assert_eq!(format_percent(0.0), "+0.00%");
+        assert_eq!(format_percent(-1.25), "-1.25%");
+    }
+}

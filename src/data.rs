@@ -1258,6 +1258,43 @@ mod tests {
         assert!(save_config(&path.join("invalid"), &cfg).is_err());
     }
 
+    #[test]
+    fn money_and_compact_int_format_values() {
+        assert_eq!(money(0.0), "--");
+        assert_eq!(money(1234.5), "1234.50");
+        assert_eq!(money(-7.5), "-7.50");
+
+        assert_eq!(compact_int(0), "0");
+        assert_eq!(compact_int(999), "999");
+        assert_eq!(compact_int(1000), "1.00K");
+        assert_eq!(compact_int(1_500_000), "1.50M");
+        assert_eq!(compact_int(2_300_000_000_000), "2.30T");
+        assert_eq!(compact_int(-1500), "-1.50K");
+    }
+
+    #[test]
+    fn parses_and_formats_durations() {
+        for (text, seconds) in [
+            ("15s", 15.0),
+            ("90", 90.0),
+            ("1500ms", 1.5),
+            ("2m", 120.0),
+            ("1.5h", 5400.0),
+        ] {
+            assert_eq!(
+                parse_duration(text).unwrap().as_secs_f64(),
+                seconds,
+                "{text}"
+            );
+        }
+        // format_duration normalises to whole seconds or milliseconds.
+        assert_eq!(format_duration(Duration::from_secs(15)), "15s");
+        assert_eq!(format_duration(Duration::from_millis(1500)), "1500ms");
+        for invalid in ["", "abc", "0s", "-5s", "10x"] {
+            assert!(parse_duration(invalid).is_err(), "{invalid}");
+        }
+    }
+
     fn quote_with_points(intraday: Vec<PricePoint>) -> Quote {
         Quote {
             requested: "TEST".into(),
